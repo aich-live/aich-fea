@@ -41,3 +41,32 @@ python tools/parity/bench.py target/release/aich-fea-cli --extend
 
 The extension samples only the reference solver, starting at 360 storeys with increments of 40
 until the first timeout. A dash denotes an unmeasured cell.
+
+## Second-order, modal and thread scaling
+
+Wall seconds for one release CLI process per cell on the same grid family. The modal run
+requests the lowest three frequencies and shapes. Second-order runs use the default settings.
+Dashes mark unmeasured runs. All-thread runs use eight workers.
+
+| Total DOF | Linear 1 | Linear 8 | P-Δ 8 | Modal 8 |
+| ---: | ---: | ---: | ---: | ---: |
+| 300 | 0.0018 | 0.0117 | 0.0153 | 0.0121 |
+| 900 | 0.0114 | 0.0147 | 0.0481 | 0.0486 |
+| 3,150 | 0.0363 | 0.0295 | 0.1512 | 0.1351 |
+| 12,150 | 0.2000 | 0.1766 | — | — |
+| 49,950 | 0.5727 | 0.7113 | — | — |
+| 199,950 | 2.1169 | 2.2131 | — | — |
+
+Run `python tools/parity/scaling.py target/release/aich-fea-cli` on Linux. These observations
+used Linux 6.12.115+, x86-64, eight logical CPUs, 16,386,408 KiB RAM and rustc 1.100.1.
+The clock includes JSON input and serialization to a null sink, excluding model generation.
+Temporary elapsed-time probes around symbolic construction, numeric factorization and
+the complete library solve were active. Single observations include startup and scheduling
+noise. The largest grid showed no parallel speedup. Assembly, factorization, back substitution,
+ordered sums and JSON serialization remain serial.
+
+At 49,950 DOF with eight workers the original scalar numeric factorization consumed
+414 of 642 ms (64%). A node panel now advances up to six columns together, reading
+each previous column suffix once per target node while preserving subtraction order.
+The same case measured 240 of 569 ms (42%). At 199,950 DOF the panel factorization
+took 660 of 1,765 ms on one worker and 677 of 1,813 ms on eight (37% each).

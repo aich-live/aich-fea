@@ -12,3 +12,11 @@ libm = { version = "0.2", default-features = false }
 
 [dev-dependencies]
 serde_json.workspace = true
+
+[features]
+default = ["parallel"]
+parallel = ["dep:rayon"]
+
+[dependencies.rayon]
+version = "1.10"
+optional = true

@@ -79,34 +79,35 @@ impl Factor {
     }
     pub fn factor(&mut self) -> Result<(), Error> {
         let n = self.cols.len();
-        let mut work = vec![0.; n];
+        let mut work = vec![[0.; 6]; n];
         let mut incoming = vec![Vec::<(usize, usize)>::new(); n];
-        for k in 0..n {
+        let mut k = 0;
+        for node in self.dofs.chunk_by(|a, b| a / 6 == b / 6) {
+            let width = node.len();
             let (done, todo) = self.cols.split_at_mut(k);
-            let c = &mut todo[0];
-            for (&i, &v) in c.rows.iter().zip(&c.values) {
-                work[i] = v;
+            for (j, c) in todo[..width].iter().enumerate() {
+                for (&i, &v) in c.rows.iter().zip(&c.values) {
+                    work[i][j] = v;
+                }
             }
             for &(j, p) in &incoming[k] {
-                let prev = &done[j];
-                let scale = prev.values[p] * prev.values[0];
-                if scale != 0. {
-                    for (&i, &v) in prev.rows[p..].iter().zip(&prev.values[p..]) {
-                        work[i] -= scale * v;
+                update(&mut work, &done[j], p, 0, width);
+            }
+            for (j, c) in todo[..width].iter_mut().enumerate() {
+                let pivot = work[k + j][j];
+                if !pivot.is_finite() || pivot <= 1e-12 * c.values[0].abs() {
+                    return Err(singular(node[j]));
+                }
+                c.values[0] = pivot;
+                for (p, &i) in c.rows.iter().enumerate().skip(1) {
+                    c.values[p] = work[i][j] / pivot;
+                    if i >= k + width && self.dofs[i - 1] / 6 != self.dofs[i] / 6 {
+                        incoming[i].push((k + j, p));
                     }
                 }
+                update(&mut work, c, 1, j + 1, width - j - 1);
             }
-            let pivot = work[k];
-            if !pivot.is_finite() || pivot <= 1e-12 * c.values[0].abs() {
-                return Err(singular(self.dofs[k]));
-            }
-            c.values[0] = pivot;
-            for (p, &i) in c.rows.iter().enumerate().skip(1) {
-                c.values[p] = work[i] / pivot;
-                if c.values[p] != 0. {
-                    incoming[i].push((k, p));
-                }
-            }
+            k += width;
         }
         Ok(())
     }
@@ -128,5 +129,24 @@ impl Factor {
             u[d / 6][d % 6] = x[k];
         }
         u
+    }
+}
+
+// A filled node clique gives each prior column a contiguous panel of multipliers.
+// Advance all active columns together in the same order as scalar elimination.
+fn update(work: &mut [Six], c: &Column, p: usize, offset: usize, width: usize) {
+    let mut scales = [0.; 6];
+
+    for (x, &v) in scales[offset..].iter_mut().zip(&c.values[p..p + width]) {
+        *x = v * c.values[0];
+    }
+    if scales == [0.; 6] {
+        return;
+    }
+    for (&i, &v) in c.rows[p..].iter().zip(&c.values[p..]) {
+        let row = &mut work[i];
+        for j in 0..6 {
+            row[j] -= scales[j] * v;
+        }
     }
 }

@@ -9,7 +9,7 @@ All element and solver routines are independently implemented.
 - The prismatic element superposes axial EA/L, Saint-Venant torsion GJ/L and two Euler-Bernoulli
   bending planes. Integration of the curvature products of cubic Hermite basis functions gives
   12EI/L³, 6EI/L², 4EI/L and 2EI/L. Positive y slope is rotation about z. Positive z slope is
-  negative rotation about y. Shear deformation, warping and geometric stiffness are omitted.
+  negative rotation about y. Shear deformation and warping are omitted.
 - Consistent loads follow virtual work with linear axial and cubic transverse interpolation.
   For each force component use moments Wj = integral of (x-t)^j q(t) dt up to the cut,
   j from 0 to 3. Point forces contribute P(x-a)^j. Expand around the loaded interval's right
@@ -33,3 +33,34 @@ singularity. Very ill-conditioned but physically stable structures can also meet
 
 Determinism relies on fixed accumulation order, binary64 arithmetic, pure software trigonometry
 and no parallel reductions. The digest test uses FNV-1a over round-trip JSON bytes.
+
+## Initial stress and free vibration
+
+The energy formulations follow *Finite Element Procedures*, sections on nonlinear static
+analysis and structural dynamics, and *Dynamics of Structures*, sections on modal response.
+The eigensolver follows the projection method in *The subspace iteration method – Revisited*
+(2013). Element coefficients come from polynomial integration. Reference comparisons use
+public analysis calls and matching conventions. No reference code is incorporated.
+
+- At each update evaluate tension-positive N = EA(u₂ − u₁)/L from local axial extension.
+  Use constant N per element. Integrating N times products of first derivatives of the
+  transverse interpolation gives a bending block scaled by N/(30L), with first row
+  [36, 3L, −36, 3L] in the positive-slope plane. Linear axial and twist interpolation
+  contribute N/L and N(Iy+Iz)/(AL) times the two-node difference matrix.
+  Condense releases after summing elastic and geometric stiffness. Recover translations
+  using the elastic part of the actions and include the transverse offset times N in
+  section moments. Subdivide members to resolve variations in axial force and curvature.
+  Loss of positive definiteness is a discrete stability diagnostic. It depends on mesh
+  resolution and the pivot threshold.
+- The kinetic energy integral uses density times area and products of the interpolation
+  functions. Linear axial and torsional blocks use diagonal weights 1/3 and off-diagonal
+  weights 1/6, with J/A for torsional inertia by reference convention. Cubic bending
+  gives the first row [156, 22L, 54, −13L] scaled by member mass over 420.
+  Released coordinates use the static displacement transformation and its transpose.
+- Factor K once. Apply K⁻¹M to a fixed-seed block of up to 2n+6 vectors and perform two
+  full mass-inner-product orthogonalization passes each sweep. Symmetric plane rotations
+  diagonalize the projected inverse. For each of the largest n inverse eigenvalues μ,
+  require ‖K⁻¹Mφ − μφ‖₂ ≤ 1e−9 μ‖φ‖₂. Period is 2π√μ. With φᵀMφ = 1,
+  participation is φᵀMr for a unit translation vector r over free coordinates. Its square is effective mass.
+- Closed-form first bending frequencies use β²√(EI/(ρA))/(2πL²), with β = π for simple
+  supports and the first positive root of cos(β)cosh(β) = −1 for a cantilever.

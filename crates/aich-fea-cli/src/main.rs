@@ -1,22 +1,35 @@
 // JSON stream adapter.
 // Analysis errors preserve their structured fields.
+#![forbid(unsafe_code)]
+use aich_fea::{Error, Model};
 use std::{io, process::ExitCode};
-fn main() -> ExitCode {
-    let model = serde_json::from_reader(io::stdin().lock());
-    let result = model
-        .map_err(|e| aich_fea::Error::Invalid(e.to_string()))
-        .and_then(|m| aich_fea::solve(&m));
-    match result {
-        Ok(data) => match serde_json::to_writer(io::stdout().lock(), &data) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("{e}");
-                ExitCode::FAILURE
-            }
-        },
-        Err(e) => {
-            eprintln!("{}", serde_json::to_string(&e).unwrap());
-            ExitCode::FAILURE
+
+fn run() -> Result<(), Error> {
+    let invalid = |e: serde_json::Error| Error::Invalid(e.to_string());
+    let m: Model = serde_json::from_reader(io::stdin().lock()).map_err(invalid)?;
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let analysis = match args.as_slice() {
+        [] => "linear",
+        [flag, value] if flag == "--analysis" => value,
+        _ => {
+            return Err(Error::Invalid(
+                "expected --analysis linear|pdelta|modal".into(),
+            ))
         }
+    };
+    let out = io::stdout().lock();
+    match analysis {
+        "linear" => serde_json::to_writer(out, &aich_fea::solve(&m)?),
+        "pdelta" => serde_json::to_writer(out, &aich_fea::pdelta(&m)?),
+        "modal" => serde_json::to_writer(out, &aich_fea::modal(&m, m.modes.unwrap_or(1))?),
+        _ => return Err(Error::Invalid("unknown analysis".into())),
     }
+    .map_err(invalid)
+}
+fn main() -> ExitCode {
+    if let Err(e) = run() {
+        eprintln!("{}", serde_json::to_string(&e).unwrap());
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
 }

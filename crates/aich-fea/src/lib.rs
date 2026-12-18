@@ -1,24 +1,25 @@
-// Linear static analysis of spatial Euler-Bernoulli frames.
-// One stiffness factorization serves all requested right-hand sides.
+// Static and modal analysis of spatial Euler-Bernoulli frames.
+// Linear cases share one factorization. Geometric updates refactor per combination.
 #![forbid(unsafe_code)]
 mod element;
 mod loads;
+mod mass;
+mod modal;
 mod model;
 mod sparse;
 use element::*;
 use loads::*;
+pub use modal::modal;
 pub use model::*;
 use sparse::Factor;
 use std::array::from_fn;
 
 fn validate(m: &Model) -> Result<(), Error> {
-    require(
-        !m.nodes.is_empty() && !m.cases.is_empty(),
-        "missing nodes or cases",
-    )?;
+    require(!m.nodes.is_empty(), "missing nodes")?;
     for node in &m.nodes {
         require(
             node.xyz.iter().all(|x| x.is_finite())
+                && node.mass.iter().all(|&v| v >= 0. && v.is_finite())
                 && node.springs.iter().all(|&k| k >= 0. && k.is_finite()),
             "invalid node",
         )?;
@@ -47,24 +48,83 @@ fn validate(m: &Model) -> Result<(), Error> {
     )
 }
 
-pub fn solve(m: &Model) -> Result<Vec<Solution>, Error> {
-    validate(m)?;
-    let elements = m
-        .members
-        .iter()
-        .map(|e| Element::new(m, e))
-        .collect::<Result<Vec<_>, _>>()?;
+fn ordered<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
+    #[cfg(feature = "parallel")]
+    if count >= 64 {
+        use rayon::prelude::*;
+        return (0..count).into_par_iter().map(f).collect();
+    }
+    (0..count).map(f).collect()
+}
+
+fn assemble(m: &Model, axial: &[f64]) -> Result<(Vec<Element>, Factor), Error> {
+    let elements = ordered(m.members.len(), |i| {
+        Element::new(m, &m.members[i], axial[i])
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()?;
     let mut factor = Factor::new(m);
     for e in &elements {
         e.assemble(&mut factor);
     }
     factor.factor()?;
+    Ok((elements, factor))
+}
+
+pub fn solve(m: &Model) -> Result<Vec<Solution>, Error> {
+    statics(m, false)
+}
+pub fn pdelta(m: &Model) -> Result<Vec<Solution>, Error> {
+    let opts = &m.pdelta;
+    require(
+        opts.tolerance.is_finite() && opts.tolerance > 0. && opts.max_iterations > 0,
+        "invalid iteration settings",
+    )?;
+    statics(m, true)
+}
+fn statics(m: &Model, second: bool) -> Result<Vec<Solution>, Error> {
+    validate(m)?;
+    require(!m.cases.is_empty(), "missing cases")?;
+    let (elements, factor) = assemble(m, &vec![0.; m.members.len()])?;
+    let run = |name: &str, terms: &[(usize, f64)]| {
+        let (mut result, mut axial) = analyze(m, &elements, &factor, name, terms)?;
+        if !second {
+            return Ok(result);
+        }
+        for iteration in 1..=m.pdelta.max_iterations {
+            let (es, f) = assemble(m, &axial).map_err(|_| Error::Buckling {
+                name: name.into(),
+                iteration,
+            })?;
+            let (next, forces) = analyze(m, &es, &f, name, terms)?;
+            let mut change = 0_f64;
+            let mut scale = 0_f64;
+            for (a, b) in result
+                .displacements
+                .iter()
+                .flatten()
+                .zip(next.displacements.iter().flatten())
+            {
+                change = change.max((a - b).abs());
+                scale = scale.max(b.abs());
+            }
+            if change <= scale * m.pdelta.tolerance {
+                return Ok(next);
+            }
+            result = next;
+            axial = forces;
+        }
+        Err(Error::NonConvergence {
+            name: name.into(),
+            iterations: m.pdelta.max_iterations,
+        })
+    };
     let mut results = Vec::new();
     for (i, c) in m.cases.iter().enumerate() {
-        results.push(analyze(m, &elements, &factor, &c.name, &[(i, 1.)])?);
+        results.push(run(&c.name, &[(i, 1.)])?);
     }
     for c in &m.combinations {
-        results.push(analyze(m, &elements, &factor, &c.name, &c.factors)?);
+        results.push(run(&c.name, &c.factors)?);
     }
     Ok(results)
 }
@@ -102,7 +162,7 @@ fn analyze(
     factor: &Factor,
     name: &str,
     terms: &[(usize, f64)],
-) -> Result<Solution, Error> {
+) -> Result<(Solution, Vec<f64>), Error> {
     let mut rhs = vec![[0.; 6]; m.nodes.len()];
     let mut loads: Vec<Vec<Span>> = (0..elements.len()).map(|_| Vec::new()).collect();
     collect_loads(m, elements, terms, &mut rhs, &mut loads)?;
@@ -115,30 +175,50 @@ fn analyze(
         data.push((p, offsets));
     }
     let displacements = factor.solve(&rhs);
-    let mut members = Vec::new();
+
+    let (members, axial) = recover(m, elements, &loads, &data, &displacements, &mut balance);
+    let (reactions, residual) = equilibrium(m, &displacements, balance)?;
+    Ok((
+        Solution {
+            name: name.into(),
+            displacements,
+            reactions,
+            members,
+            residual,
+        },
+        axial,
+    ))
+}
+fn recover(
+    m: &Model,
+    elements: &[Element],
+    loads: &[Vec<Span>],
+    data: &[(Vector, Vector)],
+    displacements: &[Six],
+    balance: &mut [Six],
+) -> (Vec<Response>, Vec<f64>) {
     let stations = if m.stations.is_empty() {
         &[0., 0.5, 1.][..]
     } else {
         &m.stations
     };
-    for ((e, q), (p, r)) in elements.iter().zip(loads).zip(data) {
-        let (d, f) = e.recover(&displacements, p, r);
-        scatter(&mut balance, e, f);
+    let recovered = ordered(elements.len(), |i| {
+        let (e, q, (p, r)) = (&elements[i], &loads[i], data[i]);
+        let (d, f) = e.recover(displacements, p, r);
+        let axial = e.rigidity[0] * (d[6] - d[0]) / e.l;
+        let elastic = e.elastic(d, f);
         let ends = from_fn(|i| from_fn(|j| f[i * 6 + j]));
         let stations = stations
             .iter()
-            .map(|&t| station(e, t * e.l, d, f, &q))
+            .map(|&t| station(e, t * e.l, d, f, elastic, q))
             .collect();
-        members.push(Response { ends, stations });
+        (Response { ends, stations }, axial)
+    });
+    let (members, axial): (Vec<_>, Vec<_>) = recovered.into_iter().unzip();
+    for (e, r) in elements.iter().zip(&members) {
+        scatter(balance, e, from_fn(|i| r.ends[i / 6][i % 6]));
     }
-    let (reactions, residual) = equilibrium(m, &displacements, balance)?;
-    Ok(Solution {
-        name: name.into(),
-        displacements,
-        reactions,
-        members,
-        residual,
-    })
+    (members, axial)
 }
 fn equilibrium(m: &Model, u: &[Six], mut balance: Vec<Six>) -> Result<(Vec<Six>, Six), Error> {
     let mut residual = [0.; 6];

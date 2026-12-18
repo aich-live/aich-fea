@@ -75,11 +75,13 @@ pub struct Element {
     pub l: f64,
     pub rigidity: [f64; 4],
     axes: Basis,
+    pub axial: f64,
+    polar: f64,
     k: Matrix,
     eliminated: Vec<(usize, Vector)>,
 }
 impl Element {
-    pub fn new(m: &Model, e: &Member) -> Result<Self, Error> {
+    pub fn new(m: &Model, e: &Member, axial: f64) -> Result<Self, Error> {
         require(
             e.nodes.iter().all(|&i| i < m.nodes.len())
                 && e.material < m.materials.len()
@@ -91,6 +93,9 @@ impl Element {
         let s = &m.sections[e.section];
         let rigidity = [mat.e * s.a, mat.g * s.j, mat.e * s.iy, mat.e * s.iz];
         let mut k = stiffness(l, rigidity);
+        if axial != 0. {
+            geometric(&mut k, l, axial, (s.iy + s.iz) / s.a);
+        }
         let mut eliminated = Vec::new();
         let scale: Vector = from_fn(|i| k[i][i]);
         for (p, &released) in e.releases.iter().enumerate() {
@@ -117,6 +122,8 @@ impl Element {
             l,
             rigidity,
             axes,
+            axial,
+            polar: (s.iy + s.iz) / s.a,
             k,
             eliminated,
         })
@@ -129,6 +136,12 @@ impl Element {
     }
     pub fn dof(&self, i: usize) -> usize {
         self.nodes[i / 6] * 6 + i % 6
+    }
+    pub fn coordinates(&self, u: &[Six]) -> Vector {
+        from_fn(|i| {
+            let v = &u[self.nodes[i / 6]];
+            dot(self.axes[i % 3], from_fn(|j| v[i % 6 / 3 * 3 + j]))
+        })
     }
     pub fn assemble(&self, f: &mut Factor) {
         for i in 0..12 {
@@ -154,18 +167,54 @@ impl Element {
         offsets
     }
     pub fn recover(&self, u: &[Six], p: Vector, offsets: Vector) -> (Vector, Vector) {
-        let mut d: Vector = from_fn(|i| {
-            let v = &u[self.nodes[i / 6]];
-            dot(self.axes[i % 3], from_fn(|j| v[i % 6 / 3 * 3 + j]))
-        });
+        let mut d = self.coordinates(u);
         let ends = from_fn(|i| product(self.k[i], d) - p[i]);
+        self.restore(&mut d, offsets);
+        (d, ends)
+    }
+    pub fn elastic(&self, d: Vector, mut f: Vector) -> Vector {
+        if self.axial != 0. {
+            let mut kg = [[0.; 12]; 12];
+            geometric(&mut kg, self.l, self.axial, self.polar);
+            for (v, row) in f.iter_mut().zip(kg) {
+                *v -= product(row, d);
+            }
+        }
+        f
+    }
+    pub fn restore(&self, d: &mut Vector, offsets: Vector) {
         for &(i, row) in self.eliminated.iter().rev() {
             d[i] = 0.;
-            d[i] = offsets[i] - product(row, d) / row[i];
+            d[i] = offsets[i] - product(row, *d) / row[i];
         }
-        (d, ends)
     }
 }
 fn product(a: Vector, b: Vector) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+// Integral of the initial force times the displacement gradient products.
+fn geometric(k: &mut Matrix, l: f64, n: f64, polar: f64) {
+    let scale = n / l;
+    for (i, c) in [(0, 1.), (3, polar)] {
+        for j in [i, i + 6] {
+            k[j][j] += scale * c;
+            k[j][2 * i + 6 - j] -= scale * c;
+        }
+    }
+    for (ids, h) in [([1, 5, 7, 11], l), ([2, 4, 8, 10], -l)] {
+        let b = h / 10.;
+        let c = l * l / 30.;
+        let block = [
+            [1.2, b, -1.2, b],
+            [b, 4. * c, -b, -c],
+            [-1.2, -b, 1.2, -b],
+            [b, -c, -b, 4. * c],
+        ];
+        for (i, row) in ids.into_iter().zip(block) {
+            for (j, v) in ids.into_iter().zip(row) {
+                k[i][j] += scale * v;
+            }
+        }
+    }
 }

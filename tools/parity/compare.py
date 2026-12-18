@@ -1,4 +1,4 @@
-"""Compare ordered CLI results with public linear analysis results.
+"""Compare ordered CLI results with public frame analysis results.
 Run with the release executable as the first argument.
 """
 
@@ -12,7 +12,7 @@ from Pynite import FEModel3D
 from models import building
 
 
-def reference(data):
+def reference(data, analysis="linear"):
     m = FEModel3D()
     mat, sec = data["materials"][0], data["sections"][0]
     m.add_material("M", mat["e"], mat["g"], mat["nu"], mat["density"])
@@ -35,14 +35,22 @@ def reference(data):
             else:
                 m.add_member_pt_load(*args, q["start"], case["name"])
     m.add_load_combo("C", {case["name"]: 1})
-    m.analyze_linear()
+    if analysis == "modal":
+        m.add_member_self_weight("FY", -1, "weight")
+        m.add_load_combo("mass", {"weight": 1})
+        m.analyze_modal(num_modes=data["modes"], mass_combo_name="mass")
+    elif analysis == "pdelta":
+        m.analyze_PDelta()
+    else:
+        m.analyze_linear()
     return m
 
 
-def cli(data):
-    result = subprocess.run([sys.argv[1]], input=json.dumps(data).encode(),
+def cli(data, analysis="linear"):
+    result = subprocess.run([sys.argv[1], "--analysis", analysis], input=json.dumps(data).encode(),
                             stdout=subprocess.PIPE, check=True)
-    return json.loads(result.stdout)[0]
+    results = json.loads(result.stdout)
+    return results if analysis == "modal" else results[0]
 
 
 def equilibrium(data, r):
@@ -77,13 +85,23 @@ def equilibrium(data, r):
     np.testing.assert_allclose(r["residual"], 0, atol=1e-7)
 
 
-def compare(data):
-    result = cli(data)
-    equilibrium(data, result)
-    m = reference(data)
+def compare(data, analysis="linear"):
+    result = cli(data, analysis)
+    m = reference(data, analysis)
+    if analysis == "linear":
+        equilibrium(data, result)
+    elif analysis == "modal":
+        freq = np.array([mode["frequency"] for mode in result])
+        return np.max(np.abs(freq/m.frequencies - 1))
 
     def nodes(keys):
         return np.array([[getattr(m.nodes[str(i)], k)["C"] for k in keys] for i in range(len(m.nodes))])
+
+    if "pdelta" in data:
+        expected_u = nodes("DX DY DZ RX RY RZ".split())
+        np.testing.assert_allclose(result["displacements"], expected_u, rtol=1e-6, atol=0)
+        free = expected_u != 0
+        return np.max(np.abs(np.array(result["displacements"])[free]/expected_u[free]-1))
 
     expected = [nodes("DX DY DZ RX RY RZ".split()), nodes("RxnFX RxnFY RxnFZ RxnMX RxnMY RxnMZ".split()),
                 np.array([m.members[str(i)].f("C").reshape(2,6) for i in range(len(m.members))])]
@@ -103,4 +121,22 @@ if __name__ == "__main__":
     errors = np.array([compare(building(1+i%2, 2, i)) for i in range(24)])
     print(len(errors), "models, maxima by field", errors.max(axis=0), "overall", errors.max())
     if not errors.max() <= 1e-9:
+        sys.exit(1)
+
+    second, modal, single = [], [], []
+    for i in range(24):
+        data = building(1+i%2, 2, i)
+        data["modes"] = 4
+        data["pdelta"] = dict(max_iterations=1, tolerance=1.0)
+        single.append(compare(data, "pdelta"))
+        del data["pdelta"]
+        case = data["cases"][0]
+        case["loads"] = []
+        for _, force in case["nodal"]:
+            force[:] = [v*0.01 for v in force]
+        second.append(compare(data, "pdelta"))
+        modal.append(compare(data, "modal"))
+    print(len(single), "one-update displacements", max(single))
+    print(len(second), "pdelta", np.max(second, axis=0), "modal", max(modal))
+    if not max(np.max(second), max(modal)) <= 1e-6:
         sys.exit(1)

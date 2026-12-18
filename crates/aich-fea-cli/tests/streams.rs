@@ -17,7 +17,11 @@ fn example() -> Value {
     .unwrap()
 }
 fn invoke(model: Value) -> Output {
+    invoke_args(model, &[])
+}
+fn invoke_args(model: Value, args: &[&str]) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_aich-fea-cli"))
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -56,4 +60,22 @@ fn bad_index() {
     assert!(!output.status.success());
     let error: Value = serde_json::from_slice(&output.stderr).unwrap();
     assert!(error["Invalid"].is_string());
+}
+
+#[test]
+fn analysis_selection() {
+    let mut m = example();
+    m["modes"] = Value::from(3);
+    for (kind, field) in [
+        ("linear", "members"),
+        ("pdelta", "members"),
+        ("modal", "shape"),
+    ] {
+        let out = invoke_args(m.clone(), &["--analysis", kind]);
+        assert!(out.status.success());
+        let data: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(data.len(), 3);
+        assert!(data[0][field].is_array());
+    }
+    assert!(!invoke_args(m, &["--analysis", "invalid"]).status.success());
 }

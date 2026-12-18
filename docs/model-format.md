@@ -46,7 +46,7 @@ x, y, z rotations in radians, or their conjugate forces and moments. Use global 
   A released end component carries zero force. Restrain unused nodal DOFs explicitly. Dependent
   release equations or a free mechanism produce an instability error. Release pivots use local DOF
   labels and assembled pivots use global labels.
-- Supply at least one named case. Both nodal pairs and member loads default to empty lists.
+- For statics supply at least one named case. Both nodal pairs and member loads default to empty lists.
   Member `start` and `end` are distances along the member. Supply a point force at `start`, or
   include both `end` and `end_force` for linearly interpolated force per unit member length on
   a positive interval. Directions are local unless `global` is true.
@@ -73,3 +73,41 @@ local end actions have matching order and signs. No end sign reversal is applied
 directions use lowercase axis letters in the reference API and global ones use uppercase.
 The maximum is over individual absolute differences divided by absolute reference components.
 Exact reference zeros require exact agreement.
+
+## Analysis options
+
+The default `--analysis linear` and `--analysis pdelta` require cases and share the result schema.
+For second-order analysis the optional top-level object
+`"pdelta":{"tolerance":1e-10,"max_iterations":30}` shows both defaults. Both must be positive.
+The cap counts geometric updates after the initial linear solve. For each case and combination,
+stop when the maximum absolute change in any displacement or rotation is at most the tolerance
+times the maximum absolute current component. Use consistent units when choosing the tolerance.
+A zero solution converges when unchanged. A failed updated pivot reports
+`{"Buckling":{"name":"U","iteration":2}}`. Exhaustion reports
+`{"NonConvergence":{"name":"U","iterations":30}}`. Initial mechanisms still report instability.
+
+For `--analysis modal`, cases may be omitted. Loads, combinations and stations are ignored.
+The top-level positive integer `modes` defaults to one. A node may specify
+`"mass":[mx,my,mz,Ix,Iy,Iz]` with six nonnegative diagonal entries in global axes,
+defaulting to zero. These masses and rotary inertias supplement consistent member mass.
+The requested count must fit the independent inertial coordinates. Restrain rigid body motion.
+
+Each result in increasing frequency order has `frequency` in cycles per time unit,
+`period` in time units, and a `shape` array of nodal six-vectors with unit generalized mass.
+The largest absolute component is positive, with ties resolved by the last index.
+`participation` and `effective_mass` have three components for global X, Y and Z translation.
+The modal iteration reports `NonConvergence` with name `modal` after 150 unsuccessful sweeps.
+
+### Reference criteria
+
+Version 3.2.0 performs one elastic solve and one geometric update for bilateral members.
+Its iteration cap governs tension-only and compression-only switching. There is no displacement
+tolerance in that two-step procedure. Further strain updates can change the converged result.
+The harness compares full-load displacements after one update (cap one, tolerance one) and
+checks converged displacements, reactions and end actions under nodal loads at 1% amplitude,
+where the difference between stopping criteria is small. These checks use 24 seeded skew
+frames each and a componentwise relative limit of 1e-6. The linear limit remains 1e-9.
+
+The same frames exercise the four lowest frequencies. The reference mass combination contains
+only member self-weight with unit gravity. This reproduces the input mass density without
+converting applied forces into additional point masses. Frequency comparisons use 1e-6 relative.

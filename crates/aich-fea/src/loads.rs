@@ -93,10 +93,17 @@ pub fn equivalent(l: f64, loads: &[Span]) -> Vector {
     }
     p
 }
-pub fn station(e: &Element, x: f64, d: Vector, f: Vector, loads: &[Span]) -> Station {
+pub fn station(
+    e: &Element,
+    x: f64,
+    d: Vector,
+    f: Vector,
+    elastic: Vector,
+    loads: &[Span],
+) -> Station {
     let [a, b, _, h] = moments(x, loads);
     let [ea, _, ey, ez] = e.rigidity;
-    let forces = [
+    let mut forces = [
         -f[0] - a[0],
         -f[1] - a[1],
         -f[2] - a[2],
@@ -104,6 +111,7 @@ pub fn station(e: &Element, x: f64, d: Vector, f: Vector, loads: &[Span]) -> Sta
         -f[4] - f[2] * x - b[2],
         -f[5] + f[1] * x + b[1],
     ];
+    let f = elastic;
     let bend = |i: usize, j: usize, s: f64, ei: f64| {
         d[i] + s * x * d[j] + ((x * f[i] - 3. * s * f[j]) * x * x + h[i]) / (6. * ei)
     };
@@ -112,6 +120,10 @@ pub fn station(e: &Element, x: f64, d: Vector, f: Vector, loads: &[Span]) -> Sta
         bend(1, 5, 1., ez),
         bend(2, 4, -1., ey),
     ];
+    if e.axial != 0. {
+        forces[4] -= e.axial * (deflection[2] - d[2]);
+        forces[5] += e.axial * (deflection[1] - d[1]);
+    }
     Station {
         x,
         forces,

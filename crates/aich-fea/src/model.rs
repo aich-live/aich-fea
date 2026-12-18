@@ -11,6 +11,11 @@ pub struct Model {
     pub materials: Vec<Material>,
     pub sections: Vec<Section>,
     pub members: Vec<Member>,
+    #[serde(default)]
+    pub pdelta: Iteration,
+    #[serde(default)]
+    pub modes: Option<usize>,
+    #[serde(default)]
     pub cases: Vec<Case>,
     #[serde(default)]
     pub combinations: Vec<Combination>,
@@ -24,6 +29,8 @@ pub struct Node {
     pub xyz: Three,
     #[serde(default)]
     pub fixed: [bool; 6],
+    #[serde(default)]
+    pub mass: Six,
     #[serde(default)]
     pub springs: Six,
 }
@@ -116,6 +123,8 @@ pub struct Station {
 #[derive(Debug, Serialize, PartialEq)]
 pub enum Error {
     Invalid(String),
+    Buckling { name: String, iteration: usize },
+    NonConvergence { name: String, iterations: usize },
     Instability { node: usize, dof: String },
 }
 pub(crate) fn singular(i: usize) -> Error {
@@ -126,4 +135,28 @@ pub(crate) fn singular(i: usize) -> Error {
 }
 pub(crate) fn require(ok: bool, msg: &str) -> Result<(), Error> {
     ok.then_some(()).ok_or_else(|| Error::Invalid(msg.into()))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Iteration {
+    pub tolerance: f64,
+    pub max_iterations: usize,
+}
+impl Default for Iteration {
+    fn default() -> Self {
+        Self {
+            tolerance: 1e-10,
+            max_iterations: 30,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Mode {
+    pub frequency: f64,
+    pub period: f64,
+    pub shape: Vec<Six>,
+    pub participation: Three,
+    pub effective_mass: Three,
 }
