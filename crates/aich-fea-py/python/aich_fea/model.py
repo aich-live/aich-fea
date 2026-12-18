@@ -112,7 +112,24 @@ class Shell(_Face, total=False):
     ky_mod: float
 
 
+class _Generator(TypedDict):
+    size: float
+    thickness: float
+    material: int
+    shape: dict
+
+
+class Generator(_Generator, total=False):
+    axis: int
+    origin: list[float]
+    kx_mod: float
+    ky_mod: float
+    plate: bool
+
+
 class Model(_Frame, total=False):
+    meshes: list[Generator]
+    queries: list[dict]
     shells: list[Shell]
     cases: list[Case]
     combinations: list[Combination]

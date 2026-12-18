@@ -2,7 +2,7 @@
 // The pinned value is shared with tests/statics.rs.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {solve, steel} from './index.js'
+import {mesh, solve, steel} from './index.js'
 import {run} from './pkg/frame.js'
 
 const model = {
@@ -84,4 +84,16 @@ test('surface pressure and centre resultants', () => {
   const [s] = solve({...model, members:[], nodes, shells, cases})
   assert.equal(s.shells[0].length, 5)
   assert.ok(Math.abs(s.reactions[0][2]+0.25) < 1e-12)
+})
+
+test('foundation expansion preserves total force', () => {
+  const shape = {kind:'mat', width:2, depth:2, ks:1, columns:[[[1,1],0,[0,-1,0,0,0,0]]]}
+  const data = {nodes:[], members:[], sections:[], materials:model.materials, cases:[{name:'p'}],
+                meshes:[{shape, size:1, thickness:0.3, material:0}]}
+  const expanded = mesh(data)
+  assert.equal(expanded.shells.length, 16)
+  const [s] = solve(data)
+  assert.deepEqual(solve(expanded)[0], s)
+  assert.equal(s.surfaces[0].pressures.length, 25)
+  assert.ok(Math.abs(s.reactions.reduce((v, r) => v+r[1], 0)-1) < 1e-9)
 })

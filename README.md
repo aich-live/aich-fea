@@ -178,3 +178,41 @@ rows of force and moment resultants. Facade modal analysis uses surface density 
 Run `python tools/parity/surfaces.py` with the comparison environment to time the 100×100 plate
 and a 12×12 slab on columns. The rectangular comparison uses different bending interpolations,
 so displacement agreement depends on mesh size and thickness.
+
+## Building surfaces
+
+Use [surface generators](docs/model-format.md#surface-generators) directly in JSON or expand with
+`--analysis mesh`, Python `mesh(model)` or WebAssembly `mesh(model)` to inspect node indices and
+assign supports or pressure. The named interface also provides `add_annulus_mesh`,
+`add_cylinder_mesh` and `add_polygon_mesh`. For a wall on a fixed base with a door, use
+
+```python
+m.add_shear_wall("W", 0.5, 4, 6, 0.2, "M", ky_mod=1.0)
+wall = m.shear_walls["W"]
+wall.add_support()
+wall.add_opening("door", 1, 0, 2, 2)
+wall.add_story("first", 3)
+wall.add_story("roof", 6)
+wall.add_shear("roof", 10)
+wall.add_axial("first", 30)
+m.analyze()
+base, first = wall.results["Combo 1"]
+print(base["piers"], first["storey"])
+```
+
+Define existing frame joints before generating the wall. Call `wall.connect_floor("roof", master)`
+with a master node name at the same elevation to tie the wall to a horizontal diaphragm.
+This generates the mesh, so define openings and levels first. Positive axial loading acts down.
+The wall defaults to a vertical stiffness multiplier of 0.35. For a separate mat model use
+
+```python
+m.add_mat_foundation("A", 1, 4, 4, 0.3, "M", 10000, compression_only=True)
+mat = m.mats["A"]
+mat.add_mat_pt_load((0.8, 2), "FY", -100)
+m.analyze()
+print(mat.soil_pressure(0.8, 2))
+moments = {key: e.moment() for key, e in mat.elements.items()}
+```
+
+Use local X and Z for pressure interpolation. The facade defaults to compression-only springs.
+See [surface benchmarks](docs/benchmarks.md#building-surfaces) for displacement comparisons.

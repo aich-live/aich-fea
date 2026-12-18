@@ -10,6 +10,7 @@ pub fn run(input: &str, analysis: &str) -> Result<String, String> {
     let model: Model = serde_json::from_str(input).map_err(|e| e.to_string())?;
     let error = |e: Error| serde_json::to_string(&e).unwrap();
     match analysis {
+        "mesh" => serde_json::to_string(&aich_fea::surface::expand(model).map_err(error)?),
         "linear" => serde_json::to_string(&aich_fea::solve(&model).map_err(error)?),
         "pdelta" => serde_json::to_string(&aich_fea::pdelta(&model).map_err(error)?),
         "buckling" => serde_json::to_string(

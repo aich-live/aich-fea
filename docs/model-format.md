@@ -216,3 +216,66 @@ Static solutions with surfaces include `shells` in input order. Each entry conta
 centre first and then the four corners. A row is `[Sx,Sy,Txy,Mx,My,Mxy,Qx,Qy]` in local axes.
 Membrane and transverse forces are per unit length. Moments are stress integrals weighted
 by local z, per unit length. Corner values are direct samples without nodal averaging.
+
+## Surface generators
+
+Optional `meshes` expand in order before member segmentation. Each record supplies `size`
+(target spacing), `material`, `thickness`, and a tagged `shape`. Optional fields are `origin`
+(default zero), `axis` (0, 1, 2 for X, Y, Z, default Y), `kx_mod`, `ky_mod` and `plate`.
+Existing node and shell indices stay fixed. Coordinates rounded to the same multiple of
+1e-10 times the spacing relative to the origin share a node. Check interfaces when adjoining
+different grids. The mesh operation returns explicit nodes, shells, restraints, loads and
+`queries`. Preserve those queries for recovery. A complete mat input follows.
+
+```json
+{
+  "nodes": [], "members": [], "sections": [],
+  "materials": [{"e":30000000,"g":12500000,"nu":0.2,"density":0}],
+  "cases": [{"name":"vertical"}],
+  "meshes": [{"size":1,"material":0,"thickness":0.3,
+    "shape":{"kind":"mat","width":4,"depth":4,"ks":10000,"compression_only":true,
+             "columns":[[[0.8,2],0,[0,-100,0,0,0,0]]]}}]
+}
+```
+
+- `wall` takes `width` and `height` for a rectangular outline in XY (axis 0 selects ZY).
+  Local elevations in `levels` and pairs `[elevation, diaphragm_index]` in `floors` insert
+  horizontal lines. Floors tie all available joints there to the specified Y-normal diaphragm.
+  Existing coplanar joints insert grid lines. Set `fixed_base` to clamp the bottom edge.
+- `mat` spans X by Z with `width`, `depth` and subgrade stiffness per area `ks`.
+  `columns` holds triples of local coordinates, case index and global six-component force.
+  Grid lines pass through each load and one third spacing to either side within the mat.
+  `controls` accepts two arrays of additional offsets. Each corner receives one quarter of
+  each adjacent cell area. Vertical stiffness equals this area times the modulus.
+  `compression_only` defaults to false in JSON. True activates the negative Y spring sign.
+  By default one left node is fixed in X and Z and one right node in Z to remove rigid
+  planar motion. Set `stabilize` false when connected structure supplies those restraints.
+- `annulus` takes `inner` and `outer` radii. `cylinder` takes `radius` and positive `height`.
+  Both accept a circumferential `segments` count and close the seam with shared nodes.
+  Positive pressure acts along the axis on rings and radially outward on cylinders.
+- `polygon` takes counterclockwise convex `vertices` in the plane normal to the axis
+  (YZ, ZX, XY respectively). Clipped cells split into quads around their centroids.
+  The spacing controls the background grid. Inspect narrow cells near sloped edges.
+- Walls, mats and polygons accept `openings` as local `[left,bottom,width,height]` rectangles.
+
+Static `surfaces` follow query order. A `soil` report contains `pressures` as node index and
+upward reaction per tributary area. Slab moments remain in shell sample components 3–5
+(zero-based). A `cut` report gives its local `level`, a `storey` total and contiguous `piers`
+at the base, each intermediate level and each opening sill. A roof level ends the last storey.
+The cut uses the lower edge actions of elements immediately above it, including consistent
+body load. Loads on the cut nodes themselves belong below the cut. Each `span` gives global
+horizontal endpoints. Compression and shear toward increasing horizontal coordinate are
+positive. Overturning `moment` includes nodal couples and axial forces about the span midpoint.
+Transfer pier moments to the same reference before summing.
+
+### Support and stability assumptions
+
+A soft simple edge restrains transverse translation with both bending rotations free.
+A hard simple edge also fixes rotation about the in-plane edge normal, suppressing tangential
+slope. The hard support test compares centre deflection against the thin square plate table.
+At finite thickness the soft Mindlin solution can converge to a slightly different value.
+Use the same edge constraints when comparing meshes.
+
+Surface stiffness remains elastic in P-Δ and buckling. Only frame axial forces supply
+geometric stiffness. Plate stress stiffening would require a membrane-force tangent and
+consistent updates in both analyses. Local wall and slab buckling are outside this model.

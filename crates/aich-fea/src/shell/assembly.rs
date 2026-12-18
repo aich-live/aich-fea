@@ -118,3 +118,27 @@ pub(crate) fn mass(m: &Model, u: &[Six], y: &mut [Six]) {
         }
     }
 }
+
+// Lower edge nodal actions including the consistent body load.
+pub(crate) fn edge(m: &Model, s: &Shell, u: &[Six], gravity: Three) -> Result<[Six; 2], Error> {
+    let face = Face::new(m, s)?;
+    let mut out = [[0.; 6]; 2];
+    for q in GAUSS {
+        let (b, d) = face.strains(q);
+        let stress = face.stress(from_fn(|k| {
+            b.iter()
+                .enumerate()
+                .map(|(i, row)| row[k] * u[s.nodes[i / 6]][i % 6])
+                .sum()
+        }));
+        for (i, row) in b.into_iter().take(12).enumerate() {
+            out[i / 6][i % 6] += d * product(row, stress);
+        }
+        for (row, n) in out.iter_mut().zip(shape(q)) {
+            for (a, g) in row.iter_mut().zip(gravity) {
+                *a -= d * n[0] * s.thickness * face.mat.density * g;
+            }
+        }
+    }
+    Ok(out)
+}

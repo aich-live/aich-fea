@@ -114,3 +114,24 @@ Run modal with three modes for timing and separately with two to check the spect
 Across both worker settings the largest relative differences were 3.08e−14 for buckling
 factors and 2.11e−14 for squared modal frequencies. Within each revision, the first 64 bits
 of the SHA-256 output digest agreed across worker counts for all 20 cases.
+
+## Building surfaces
+
+Run `python tools/parity/building_surfaces.py` with the release wheel and the 3.2.0 reference.
+Each entry is one observation in seconds. Build includes helper generation. Solve includes
+result recovery. An explicit unit service combination excludes auxiliary stiffness cases.
+
+| Model | Facade build | Solve | Reference build | Solve | Relative difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Six storeys | 0.00166 | 0.00656 | 0.01230 | 0.24139 | 0.0303% |
+| 60 × 60 mat | 0.03174 | 3.27936 | 1.76339 | 15.68335 | 1.9217% |
+
+The 3-wide wall has 3-high storeys, half-unit quads, one beam per floor and a column line
+4 units beyond the wall edge. Unit floor shears give roof centre drift 0.000372414 versus
+0.000372301. The mat uses 3600 unit cells, thickness 0.5, and subgrade modulus 10000.
+A unit load at the existing centre joint keeps both grids identical. Linear centre settlement
+is 2.34526e-6 versus 2.30104e-6. This timing excludes contact iteration and load refinement.
+
+Independent checks in `test_building_surfaces.py` give relative errors of 0.1591% for
+cantilever drift including shear, 0.1128% for centre settlement of a long foundation strip,
+and 0.0535% for radial expansion of a 96-facet pressurized ring.

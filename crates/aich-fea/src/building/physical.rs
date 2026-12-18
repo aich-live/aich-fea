@@ -58,6 +58,9 @@ fn clip(q: &Load, a: f64, b: f64, last: bool, index: usize) -> Option<Load> {
 }
 impl Mesh {
     pub fn new(m: &Model) -> Result<Self, Error> {
+        if !m.meshes.is_empty() {
+            return Self::new(&surface::expand(m.clone())?);
+        }
         validate(m)?;
         let sorted = from_fn(|i| {
             let mut ids: Vec<_> = (0..m.nodes.len()).collect();

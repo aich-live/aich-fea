@@ -4,10 +4,11 @@ All arrays and indices follow the public JSON schema.
 import json
 
 from ._native import run
-from .model import Case, Combination, Iteration, Load, Material, Member, Model, Node, Section, Shell
+from .model import (Case, Combination, Generator, Iteration, Load, Material, Member, Model, Node,
+                    Section, Shell)
 
-__all__ = ["Case", "Combination", "Iteration", "Load", "Material", "Member", "Model", "Node",
-           "Section", "Shell", "steel", "solve", "pdelta", "modal", "spectrum", "buckling"]
+__all__ = ["Case", "Combination", "Generator", "Iteration", "Load", "Material", "Member", "Model", "Node",
+           "Section", "Shell", "steel", "mesh", "solve", "pdelta", "modal", "spectrum", "buckling"]
 
 
 def steel(name: str) -> dict:
@@ -36,3 +37,7 @@ def buckling(model: Model | dict, n: int = 1) -> list[dict]:
 
 def spectrum(model: Model | dict, n: int = 1) -> list[dict]:
     return _solve(dict(model, modes=n), "spectrum")
+
+
+def mesh(model: Model | dict) -> dict:
+    return json.loads(run(json.dumps(model, allow_nan=False), "mesh"))

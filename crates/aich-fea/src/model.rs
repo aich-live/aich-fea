@@ -7,6 +7,10 @@ pub type Three = [f64; 3];
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queries: Vec<crate::surface::Query>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meshes: Vec<crate::surface::Generator>,
     pub nodes: Vec<Node>,
     pub materials: Vec<Material>,
     #[serde(deserialize_with = "crate::steel::sections")]
@@ -127,6 +131,8 @@ pub struct Load {
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Solution {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surfaces: Vec<crate::surface::Report>,
     pub name: String,
     pub displacements: Vec<Six>,
     pub reactions: Vec<Six>,

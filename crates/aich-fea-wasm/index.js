@@ -19,3 +19,8 @@ export function solve(model) {
 export function steel(name) {
   return JSON.parse(run(name, 'steel'))
 }
+
+export function mesh(model) {
+  const {analysis, ...data} = model
+  return JSON.parse(run(JSON.stringify(data), 'mesh'))
+}

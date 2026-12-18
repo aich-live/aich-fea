@@ -12,7 +12,7 @@ fn run() -> Result<(), Error> {
         [flag, value] if flag == "--analysis" => value,
         _ => {
             return Err(Error::Invalid(
-                "expected --analysis linear|pdelta|modal|buckling|spectrum|steel".into(),
+                "expected --analysis mesh|linear|pdelta|modal|buckling|spectrum|steel".into(),
             ))
         }
     };
@@ -23,6 +23,7 @@ fn run() -> Result<(), Error> {
     }
     let m: Model = serde_json::from_reader(io::stdin().lock()).map_err(invalid)?;
     match analysis {
+        "mesh" => serde_json::to_writer(out, &aich_fea::surface::expand(m)?),
         "linear" => serde_json::to_writer(out, &aich_fea::solve(&m)?),
         "pdelta" => serde_json::to_writer(out, &aich_fea::pdelta(&m)?),
         "buckling" => serde_json::to_writer(out, &aich_fea::buckling(&m, m.modes.unwrap_or(1))?),

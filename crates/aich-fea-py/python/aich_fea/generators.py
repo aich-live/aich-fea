@@ -1,0 +1,174 @@
+"""Named adapters for native surface expansion.
+Retain explicit element names and query ranges after generation.
+"""
+from math import isclose
+
+from . import mesh
+from .surfaces import names
+
+
+class Generated:
+    def __init__(self, model, size, thickness, material, shape, origin, axis,
+                 kx=1., ky=1., node=None, element=None, kind="Quad"):
+        if kind not in ("Quad", "Rect"):
+            raise ValueError("unknown element type")
+        self.spec = dict(size=size, thickness=thickness, material=0, shape=shape, origin=origin,
+                         axis="XYZ".index(axis), kx_mod=kx, ky_mod=ky, plate=kind == "Rect")
+        self.shape, self.model, self.material = shape, model, material
+        self.node_names = names(model.nodes, node, "N")
+        self.items = model.plates if kind == "Rect" else model.quads
+        self.element_names = names(self.items, element, "R" if kind == "Rect" else "Q")
+        self.nodes, self.elements, self.results, self.stories = {}, {}, {}, {}
+        self.generated = False
+        self.loads, self.story_loads = [], []
+
+    def _pending(self):
+        if self.generated:
+            raise ValueError("already generated")
+
+    def add_rect_opening(self, name, x_left, y_bott, width, height):
+        self._pending()
+        self.shape.setdefault("openings", []).append([x_left, y_bott, width, height])
+
+    add_opening = add_rect_opening
+
+    def generate(self):
+        if self.generated:
+            return
+        m = self.model
+        nodes = [dict(xyz=n.xyz, fixed=n.fixed, springs=n.springs, support_sign=n.support_sign)
+                 for n in m.nodes.values()]
+        data = mesh(dict(nodes=nodes, sections=[], members=[], materials=[m.materials[self.material]],
+                         meshes=[self.spec], cases=[dict(name=c) for c in self.loads]))
+        keys = list(m.nodes)
+        for i, n in enumerate(data["nodes"]):
+            if i >= len(keys):
+                keys.append(m.add_node(next(self.node_names), *n["xyz"]))
+            item = m.nodes[keys[i]]
+            item.fixed, item.springs, item.support_sign = n["fixed"], n["springs"], n["support_sign"]
+        start = len(m._surfaces)
+        for s in data["shells"]:
+            corners = [keys[i] for i in s["nodes"]]
+            self.nodes.update({k: m.nodes[k] for k in corners})
+            key = m._surface(next(self.element_names), corners, s["thickness"], self.material,
+                             s["kx_mod"], s["ky_mod"], s["plate"])
+            self.elements[key] = self.items[key]
+        first = len(m._queries)
+        for q in data.get("queries", []):
+            if q["kind"] == "cut":
+                q["start"] += start
+                q["end"] += start
+            m._queries.append(q)
+        self.selection = slice(first, len(m._queries))
+        for case, c in zip(self.loads, data["cases"]):
+            m._case(case)["nodal"].extend(c["nodal"])
+        self.generated = True
+
+
+class Wall(Generated):
+    def add_support(self, elevation=0.):
+        self._pending()
+        if elevation != 0:
+            raise ValueError("only base support available")
+        self.shape["fixed_base"] = True
+
+    def add_story(self, story_name, elevation):
+        self._pending()
+        self.stories[story_name] = elevation
+        self.shape["levels"].append(elevation)
+
+    def add_shear(self, story_name, force, case="Case 1"):
+        self._story_load(story_name, "FZ" if self.spec["axis"] == 0 else "FX", force, case)
+
+    def add_axial(self, story_name, force, case="Case 1"):
+        self._story_load(story_name, "FY", -force, case)
+
+    def _story_load(self, story, direction, force, case):
+        if not self.generated:
+            self.story_loads.append((story, direction, force, case))
+            return
+        y = self.spec["origin"][1] + self.stories[story]
+        nodes = [n for n in self.nodes.values() if isclose(n.Y, y, abs_tol=1e-10)]
+        if not nodes:
+            raise ValueError("empty story")
+        for n in nodes:
+            self.model.add_node_load(n.name, direction, force/len(nodes), case)
+
+    def generate(self):
+        if self.generated:
+            return
+        super().generate()
+        for args in self.story_loads:
+            self._story_load(*args)
+
+    def connect_floor(self, story_name, master):
+        self.generate()
+        y = self.spec["origin"][1] + self.stories[story_name]
+        slaves = [n.ID for n in self.nodes.values() if n.name != master and isclose(n.Y, y, abs_tol=1e-10)]
+        index = self.model.nodes[master].ID
+        for floor in self.model.diaphragms:
+            if floor["master"] == index:
+                floor["slaves"].extend(i for i in slaves if i not in floor["slaves"])
+                return
+        self.model.diaphragms.append(dict(master=index, slaves=slaves, normal=1))
+
+
+class Mat(Generated):
+    def add_mat_pt_load(self, XZ_coord, direction, magnitude, case="Case 1"):
+        self._pending()
+        values = [0.]*6
+        values["FX FY FZ MX MY MZ".split().index(direction)] = magnitude
+        self.shape["columns"].append([XZ_coord, len(self.loads), values])
+        self.loads.append(case)
+
+    def soil_pressure(self, x, y, combo_name="Combo 1"):
+        values = dict(self.results[combo_name][0]["pressures"])
+        x += self.spec["origin"][0]
+        y += self.spec["origin"][2]
+        for e in self.elements.values():
+            a, b, c, d = e.i_node, e.j_node, e.m_node, e.n_node
+            if a.X <= x <= c.X and a.Z <= y <= c.Z:
+                r, s = (x-a.X)/(c.X-a.X), (y-a.Z)/(c.Z-a.Z)
+                return ((1-s)*((1-r)*values[a.ID]+r*values[b.ID])
+                        + s*((1-r)*values[d.ID]+r*values[c.ID]))
+        raise ValueError("outside mat")
+
+
+class Generators:
+    def add_annulus_mesh(self, name, mesh_size, outer_radius, inner_radius, thickness, material_name,
+                         kx_mod=1., ky_mod=1., origin=(0, 0, 0), axis="Y", start_node=None,
+                         start_element=None):
+        shape = dict(kind="annulus", inner=inner_radius, outer=outer_radius)
+        item = Generated(self, mesh_size, thickness, material_name, shape, origin, axis,
+                         kx_mod, ky_mod, start_node, start_element)
+        return self._insert(self.meshes, name, item, "Mesh")
+
+    def add_cylinder_mesh(self, name, mesh_size, radius, height, thickness, material_name,
+                          kx_mod=1., ky_mod=1., origin=(0, 0, 0), axis="Y", num_elements=None,
+                          start_node=None, start_element=None, element_type="Quad"):
+        shape = dict(kind="cylinder", radius=radius, height=height, segments=num_elements)
+        item = Generated(self, mesh_size, thickness, material_name, shape, origin, axis,
+                         kx_mod, ky_mod, start_node, start_element, element_type)
+        return self._insert(self.meshes, name, item, "Mesh")
+
+    def add_polygon_mesh(self, name, mesh_size, vertices, thickness, material_name,
+                         origin=(0, 0, 0), axis="Z"):
+        shape = dict(kind="polygon", vertices=vertices)
+        item = Generated(self, mesh_size, thickness, material_name, shape, origin, axis)
+        return self._insert(self.meshes, name, item, "Mesh")
+
+    def add_shear_wall(self, name, mesh_size, length, height, thickness, material_name,
+                       ky_mod=.35, plane="XY", origin=(0, 0, 0)):
+        shape = dict(kind="wall", width=length, height=height, levels=[])
+        axis = {"XY": "Z", "YZ": "X"}[plane]
+        item = Wall(self, mesh_size, thickness, material_name, shape, origin, axis, ky=ky_mod)
+        return self._insert(self.shear_walls, name, item, "Wall")
+
+    def add_mat_foundation(self, name, mesh_size, length_X, length_Z, thickness, material_name,
+                           ks, origin=(0, 0, 0), x_control=None, y_control=None, compression_only=True,
+                           stabilize=True):
+        shape = dict(kind="mat", width=length_X, depth=length_Z, ks=ks, columns=[],
+                     controls=[x_control or [], y_control or []], compression_only=compression_only,
+                     stabilize=stabilize)
+        item = Mat(self, mesh_size, thickness, material_name, shape, origin, "Y")
+        return self._insert(self.mats, name, item, "Mat")

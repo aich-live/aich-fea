@@ -147,3 +147,20 @@ are 0.00406 for simple supports and 0.00126 for clamped edges, multiplying press
 side length to the fourth power divided by flexural rigidity. Tests use the more precise
 0.004062 for simple supports and compare successive refinements independently of table rounding.
 Thin-plate coefficients exclude the finite transverse shear compliance in this formulation.
+
+## Building surfaces
+
+- *Beams on Elastic Foundation* (1946), infinite beam with a concentrated force.
+  With line modulus k and decay constant b = (k/(4 EI))^(1/4), centre settlement is Pb/(2k).
+- *Theory of Elasticity*, third edition (1970), cantilever flexure and circular cylinder
+  equilibrium. The rectangular wall check adds shear compliance with factor 5/6.
+  The thin ring check uses radial expansion pR²/(Et) at zero Poisson ratio.
+- *Theory of Plates and Shells*, second edition (1959), uniformly loaded simply supported
+  square plate. The centre displacement coefficient is 0.004062.
+- *The Finite Element Method for Solid and Structural Mechanics*, seventh edition (2013),
+  virtual work and equivalent nodal loads. Wall cuts sum integrated lower edge actions,
+  including drilling couples. Foundation springs use lumped tributary areas.
+
+The Python comparison interface follows the 3.2.0 mesh and helper method signatures.
+Grid clipping, periodic connectivity, spring assignment and cut recovery are independent
+implementations. No reference implementation code is included.

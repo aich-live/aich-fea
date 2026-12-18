@@ -8,6 +8,7 @@ import numpy as np
 
 from . import modal, pdelta, solve
 from .elastic import Elastic
+from .generators import Generators
 from .surfaces import Surfaces
 from .member import Member
 
@@ -56,9 +57,11 @@ def split_spans(nodes, members):
                 m.split(nodes[a_id], nodes[b_id], x, y)
 
 
-class FEModel3D(Surfaces, Elastic):
+class FEModel3D(Surfaces, Elastic, Generators):
     def __init__(self):
         self.plates, self.quads, self.meshes = {}, {}, {}
+        self.shear_walls, self.mats = {}, {}
+        self._queries, self.diaphragms = [], []
         self._surfaces = []
         self.nodes = {}
         self.members = {}
@@ -160,7 +163,7 @@ class FEModel3D(Surfaces, Elastic):
         self.combos[name] = factors.copy()
 
     def _model(self):
-        for mesh in self.meshes.values():
+        for mesh in (*self.meshes.values(), *self.shear_walls.values(), *self.mats.values()):
             mesh.generate()
         for s in self._surfaces:
             s.results.clear()
@@ -178,6 +181,7 @@ class FEModel3D(Surfaces, Elastic):
                     members=[m.data for m in members],
                     materials=[m.material for m in members + self._surfaces],
                     shells=[dict(s.data, material=len(members)+i) for i, s in enumerate(self._surfaces)],
+                    queries=self._queries, diaphragms=self.diaphragms,
                     sections=[m.section for m in members])
 
     def analyze_linear(self, log=False, check_stability=True, check_statics=False,
@@ -222,6 +226,8 @@ class FEModel3D(Surfaces, Elastic):
                 member.store(name, self.combos[name], u, r["ends"], first, reactions)
             for item, samples in zip(self._surfaces, result.get("shells", [])):
                 item.results[name] = samples
+            for mesh in (*self.shear_walls.values(), *self.mats.values()):
+                mesh.results[name] = result["surfaces"][mesh.selection]
             self._store(name, u, reactions)
 
     def _combine(self, name, factors):

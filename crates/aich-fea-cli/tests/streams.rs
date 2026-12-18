@@ -121,3 +121,23 @@ fn documented_shell() {
         .sum();
     assert!((rz - 2.).abs() < 1e-9);
 }
+
+#[test]
+fn expand_wall_before_loading() {
+    let m = serde_json::json!({
+        "nodes":[{"xyz":[1,2,0]}], "members":[], "sections":[],
+        "materials":[{"e":3000,"g":1500,"nu":0,"density":0}],
+        "meshes":[{"material":0,"thickness":0.1,"size":1,
+            "shape":{"kind":"wall","width":2,"height":2,"fixed_base":true}}]
+    });
+    let out = invoke_args(m, &["--analysis", "mesh"]);
+    assert!(out.status.success());
+    let mut panel: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(panel["nodes"].as_array().unwrap().len(), 9);
+    panel["cases"] = serde_json::json!([{"name":"P","nodal":[[0,[1,0,0,0,0,0]]]}]);
+    let result = invoke(panel);
+    assert!(result.status.success());
+    let data: Value = serde_json::from_slice(&result.stdout).unwrap();
+    let moment = data[0]["surfaces"][0]["storey"]["moment"].as_f64().unwrap();
+    assert!((moment - 2.).abs() < 1e-9);
+}

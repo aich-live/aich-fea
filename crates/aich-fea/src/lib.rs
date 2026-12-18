@@ -13,6 +13,7 @@ mod model;
 mod shell;
 mod sparse;
 mod steel;
+pub mod surface;
 use element::*;
 use loads::*;
 pub use modal::modal;
@@ -200,6 +201,7 @@ fn analyze(
     Ok((
         Solution {
             name: name.into(),
+            surfaces: surface::report(m, &displacements, &reactions, terms)?,
             displacements,
             reactions,
             members,

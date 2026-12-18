@@ -6,7 +6,31 @@ type Flags = [boolean, boolean, boolean, boolean, boolean, boolean]
 type Load = {member: number, global?: boolean, start: number, force: Three} &
   ({end: number, end_force: Three} | {end?: never, end_force?: never})
 
+type Point = [number, number]
+type Opening = [...Point, ...Point]
+type Panel = {width: number, openings?: Opening[]}
+export interface Generator {
+  size: number
+  material: number
+  thickness: number
+  axis?: 0 | 1 | 2
+  origin?: Three
+  kx_mod?: number
+  ky_mod?: number
+  plate?: boolean
+  shape: {kind:'cylinder', radius:number, height:number, segments?:number}
+    | {kind:'annulus', inner:number, outer:number, segments?:number}
+    | {kind:'polygon', vertices:Point[], openings?:Opening[]}
+    | (Panel & {kind:'wall', height:number, levels?:number[], fixed_base?:boolean, floors?:Point[]})
+    | (Panel & {kind:'mat', depth:number, ks:number, compression_only?:boolean, stabilize?:boolean,
+                columns?:[Point, number, Six][], controls?:[number[], number[]]})
+}
+export type Resultant = {span:Point, axial:number, shear:number, moment:number}
+
 export interface Model {
+  meshes?: Generator[]
+  queries?: ({kind:'cut', start:number, end:number, axis:number, level:number}
+           | {kind:'soil', areas:Point[]})[]
   analysis?: 'linear' | 'pdelta' | 'modal' | 'spectrum' | 'buckling'
   nodes: {xyz: Three, fixed?: Flags, mass?: Six, springs?: Six, support_sign?: Six}[]
   materials: {e: number, g: number, nu: number, density: number}[]
@@ -35,6 +59,8 @@ export interface Solution {
   displacements: Six[]
   reactions: Six[]
   residual: Six
+  surfaces?: ({kind:'cut', level:number, storey:Resultant, piers:Resultant[]}
+            | {kind:'soil', pressures:Point[]})[]
   shells?: [...Six, number, number][][]
   members: {ends: [Six, Six], stations: {x: number, deflection: Three, forces: Six}[]}[]
 }
@@ -56,6 +82,7 @@ export interface Directional {
   srss: Peak
   cqc: Peak
 }
+export function mesh(model: Model): Model
 export function solve(model: Model & {analysis: 'buckling'}): BucklingMode[]
 export function solve(model: Model & {analysis: 'spectrum'}): Directional[]
 export function solve(model: Model & {analysis: 'modal'}): Mode[]
