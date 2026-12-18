@@ -1,0 +1,11 @@
+# Standard stream interface.
+# One model per invocation.
+[package]
+name = "aich-fea-cli"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+aich-fea = { path = "../aich-fea" }
+serde_json.workspace = true

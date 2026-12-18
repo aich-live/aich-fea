@@ -1,0 +1,13 @@
+# Frame analysis and JSON interface.
+# Share the serialization contract across crates.
+[workspace]
+members = ["crates/aich-fea", "crates/aich-fea-cli"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }

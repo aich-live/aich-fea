@@ -1,0 +1,129 @@
+// Owned input records and ordered results.
+// Global and local vectors both put translations first.
+use serde::{Deserialize, Serialize};
+pub type Six = [f64; 6];
+pub type Three = [f64; 3];
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Model {
+    pub nodes: Vec<Node>,
+    pub materials: Vec<Material>,
+    pub sections: Vec<Section>,
+    pub members: Vec<Member>,
+    pub cases: Vec<Case>,
+    #[serde(default)]
+    pub combinations: Vec<Combination>,
+    #[serde(default)]
+    pub stations: Vec<f64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Node {
+    pub xyz: Three,
+    #[serde(default)]
+    pub fixed: [bool; 6],
+    #[serde(default)]
+    pub springs: Six,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Material {
+    pub e: f64,
+    pub g: f64,
+    pub nu: f64,
+    pub density: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    pub a: f64,
+    pub iy: f64,
+    pub iz: f64,
+    pub j: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Member {
+    pub nodes: [usize; 2],
+    pub material: usize,
+    pub section: usize,
+    pub reference: Option<Three>,
+    #[serde(default)]
+    pub roll: f64,
+    #[serde(default)]
+    pub releases: [bool; 12],
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Case {
+    pub name: String,
+    #[serde(default)]
+    pub nodal: Vec<(usize, Six)>,
+    #[serde(default)]
+    pub loads: Vec<Load>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Combination {
+    pub name: String,
+    pub factors: Vec<(usize, f64)>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Load {
+    pub member: usize,
+    #[serde(default)]
+    pub global: bool,
+    pub start: f64,
+    pub force: Three,
+    pub end: Option<f64>,
+    pub end_force: Option<Three>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Solution {
+    pub name: String,
+    pub displacements: Vec<Six>,
+    pub reactions: Vec<Six>,
+    pub members: Vec<Response>,
+    pub residual: Six,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Response {
+    pub ends: [Six; 2],
+    pub stations: Vec<Station>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Station {
+    pub x: f64,
+    pub forces: Six,
+    pub deflection: Three,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub enum Error {
+    Invalid(String),
+    Instability { node: usize, dof: String },
+}
+pub(crate) fn singular(i: usize) -> Error {
+    Error::Instability {
+        node: i / 6,
+        dof: ["ux", "uy", "uz", "rx", "ry", "rz"][i % 6].into(),
+    }
+}
+pub(crate) fn require(ok: bool, msg: &str) -> Result<(), Error> {
+    ok.then_some(()).ok_or_else(|| Error::Invalid(msg.into()))
+}

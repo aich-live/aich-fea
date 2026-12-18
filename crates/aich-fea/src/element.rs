@@ -1,0 +1,171 @@
+// Local stiffness, coordinate transformations and end releases.
+// Save each eliminated equation to recover the member-side displacement.
+use crate::{model::*, sparse::Factor};
+use std::array::from_fn;
+
+pub type Vector = [f64; 12];
+type Matrix = [Vector; 12];
+type Basis = [Three; 3];
+
+pub fn cross([a, b, c]: Three, [x, y, z]: Three) -> Three {
+    [b * z - c * y, c * x - a * z, a * y - b * x]
+}
+fn dot(a: Three, b: Three) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn unit(a: Three) -> Result<(Three, f64), Error> {
+    let length = libm::sqrt(dot(a, a));
+    require(length.is_finite() && length > 0., "invalid length or axis")?;
+    Ok((a.map(|x| x / length), length))
+}
+fn basis(m: &Model, e: &Member) -> Result<(Basis, f64), Error> {
+    let [a, b] = e.nodes.map(|i| m.nodes[i].xyz);
+    let (x, l) = unit(from_fn(|i| b[i] - a[i]))?;
+    let reference = e.reference.unwrap_or(if x[1].abs() > 0.999999 {
+        [0., 0., 1.]
+    } else {
+        [0., 1., 0.]
+    });
+    let (z, size) = unit(cross(x, unit(reference)?.0))?;
+    require(
+        size > 1e-12 && e.roll.is_finite(),
+        "parallel reference or invalid roll",
+    )?;
+    let y = cross(z, x);
+    let (s, c) = (libm::sin(e.roll), libm::cos(e.roll));
+    Ok((
+        [
+            x,
+            from_fn(|i| c * y[i] + s * z[i]),
+            from_fn(|i| c * z[i] - s * y[i]),
+        ],
+        l,
+    ))
+}
+
+fn stiffness(l: f64, [ea, gj, ey, ez]: [f64; 4]) -> Matrix {
+    let mut k = [[0.; 12]; 12];
+    for (i, v) in [(0, ea / l), (3, gj / l)] {
+        k[i][i] = v;
+        k[i + 6][i + 6] = v;
+        k[i][i + 6] = -v;
+        k[i + 6][i] = -v;
+    }
+    for (ids, ei, sign) in [([1, 5, 7, 11], ez, 1.), ([2, 4, 8, 10], ey, -1.)] {
+        let d = ei / l;
+        let b = sign * 6. * d / l;
+        let a = 12. * d / l / l;
+        let block = [
+            [a, b, -a, b],
+            [b, 4. * d, -b, 2. * d],
+            [-a, -b, a, -b],
+            [b, 2. * d, -b, 4. * d],
+        ];
+        for (i, row) in ids.into_iter().zip(block) {
+            for (j, v) in ids.into_iter().zip(row) {
+                k[i][j] = v;
+            }
+        }
+    }
+    k
+}
+
+pub struct Element {
+    pub nodes: [usize; 2],
+    pub l: f64,
+    pub rigidity: [f64; 4],
+    axes: Basis,
+    k: Matrix,
+    eliminated: Vec<(usize, Vector)>,
+}
+impl Element {
+    pub fn new(m: &Model, e: &Member) -> Result<Self, Error> {
+        require(
+            e.nodes.iter().all(|&i| i < m.nodes.len())
+                && e.material < m.materials.len()
+                && e.section < m.sections.len(),
+            "bad member index",
+        )?;
+        let (axes, l) = basis(m, e)?;
+        let mat = &m.materials[e.material];
+        let s = &m.sections[e.section];
+        let rigidity = [mat.e * s.a, mat.g * s.j, mat.e * s.iy, mat.e * s.iz];
+        let mut k = stiffness(l, rigidity);
+        let mut eliminated = Vec::new();
+        let scale: Vector = from_fn(|i| k[i][i]);
+        for (p, &released) in e.releases.iter().enumerate() {
+            if !released {
+                continue;
+            }
+            let row = k[p];
+            if row[p] <= 1e-12 * scale[p] {
+                return Err(singular(e.nodes[p / 6] * 6 + p % 6));
+            }
+            eliminated.push((p, row));
+            for (i, r) in k.iter_mut().enumerate() {
+                for (j, v) in r.iter_mut().enumerate() {
+                    if i == p || j == p {
+                        *v = 0.;
+                    } else {
+                        *v -= row[i] * row[j] / row[p];
+                    }
+                }
+            }
+        }
+        Ok(Self {
+            nodes: e.nodes,
+            l,
+            rigidity,
+            axes,
+            k,
+            eliminated,
+        })
+    }
+    pub fn local(&self, v: Three) -> Three {
+        self.axes.map(|a| dot(a, v))
+    }
+    pub fn global(&self, v: Vector) -> Vector {
+        from_fn(|i| (0..3).map(|j| self.axes[j][i % 3] * v[i / 3 * 3 + j]).sum())
+    }
+    pub fn dof(&self, i: usize) -> usize {
+        self.nodes[i / 6] * 6 + i % 6
+    }
+    pub fn assemble(&self, f: &mut Factor) {
+        for i in 0..12 {
+            let row = self.global(from_fn(|j| {
+                (0..3)
+                    .map(|a| self.axes[a][i % 3] * self.k[i / 3 * 3 + a][j])
+                    .sum()
+            }));
+            for (j, v) in row.into_iter().enumerate() {
+                f.add(self.dof(i), self.dof(j), v);
+            }
+        }
+    }
+    pub fn condense(&self, p: &mut Vector) -> Vector {
+        let mut offsets = [0.; 12];
+        for &(i, row) in &self.eliminated {
+            offsets[i] = p[i] / row[i];
+            for (v, a) in p.iter_mut().zip(row) {
+                *v -= a * offsets[i];
+            }
+            p[i] = 0.;
+        }
+        offsets
+    }
+    pub fn recover(&self, u: &[Six], p: Vector, offsets: Vector) -> (Vector, Vector) {
+        let mut d: Vector = from_fn(|i| {
+            let v = &u[self.nodes[i / 6]];
+            dot(self.axes[i % 3], from_fn(|j| v[i % 6 / 3 * 3 + j]))
+        });
+        let ends = from_fn(|i| product(self.k[i], d) - p[i]);
+        for &(i, row) in self.eliminated.iter().rev() {
+            d[i] = 0.;
+            d[i] = offsets[i] - product(row, d) / row[i];
+        }
+        (d, ends)
+    }
+}
+fn product(a: Vector, b: Vector) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
