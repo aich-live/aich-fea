@@ -70,3 +70,17 @@ At 49,950 DOF with eight workers the original scalar numeric factorization consu
 each previous column suffix once per target node while preserving subtraction order.
 The same case measured 240 of 569 ms (42%). At 199,950 DOF the panel factorization
 took 660 of 1,765 ms on one worker and 677 of 1,813 ms on eight (37% each).
+
+## Linear buckling and response spectra
+
+Run `python tools/parity/dynamics.py target/release/aich-fea-cli` after a release build.
+One wall-clock sample per size includes process startup, JSON parsing and output.
+Independent fixed-base columns give six free coordinates per tip. Two softer columns
+separate the first two modes. Spectrum timing includes one direction and both combination
+rules. This measures a sparse block-diagonal system. Connected grids can incur more fill.
+
+| Free coordinates | Buckling (s) | Spectrum (s) |
+| ---: | ---: | ---: |
+| 600 | 0.0137 | 0.0116 |
+| 6,000 | 0.1121 | 0.1216 |
+| 49,998 | 1.5662 | 1.5131 |

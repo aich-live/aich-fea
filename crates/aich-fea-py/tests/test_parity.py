@@ -124,5 +124,43 @@ def test_default_combination_and_vertical_axis():
 def test_intermediate_node():
     frame = detailed(FEModel3D)
     frame.add_node("joint", 2., .5, .5)
-    with pytest.raises(NotImplementedError, match="subdivision"):
-        frame.analyze_linear()
+    expected = detailed(Reference)
+    expected.add_node("joint", 2., .5, .5)
+    for model in (frame, expected):
+        model.analyze_linear()
+    for combo in ("1.0", "2.0"):
+        assert error([frame.nodes["joint"].DY[combo]], [expected.nodes["joint"].DY[combo]], 1e-9) < 1e-9
+
+
+def test_building():
+    def beam(factory):
+        m = factory()
+        m.add_material("m", 1200., 500., .2, 4.)
+        m.add_section("s", 2., 1., 1., 1.)
+        for i in range(3):
+            m.add_node(str(i), float(i), 0., 0.)
+        m.add_member("b", "0", "2", "m", "s")
+        m.def_support("0", *([True]*6))
+        m.def_support("2", *([True]*6))
+        m.def_node_disp("2", "DY", -.01)
+        m.add_member_self_weight("FY", -1.)
+        m.add_node_load("1", "FY", -3.)
+        m.analyze_linear()
+        return m
+
+    ref, facade = beam(Reference), beam(FEModel3D)
+    model = dict(nodes=[dict(xyz=[i, 0, 0], fixed=[i != 1]*6) for i in range(3)],
+                 members=[dict(nodes=[0, 2], material=0, section=0)],
+                 materials=[dict(e=1200., g=500., nu=.2, density=4.)],
+                 sections=[dict(a=2., iy=1., iz=1., j=1.)])
+    model["cases"] = [dict(name="G", gravity=[0., -1., 0.], enforced=[[2, 1, -.01]],
+                           nodal=[[1, [0., -3., 0., 0., 0., 0.]]])]
+    result = solve(model)[0]
+    combo = "Combo 1"
+    def values_at_nodes(m):
+        return [m.nodes["1"].DY[combo], m.nodes["0"].RxnFY[combo], m.nodes["2"].RxnFY[combo]]
+    native = [result["displacements"][1][1], result["reactions"][0][1], result["reactions"][2][1]]
+    expected = values_at_nodes(ref)
+    print("errors building", error(native, expected, 1e-9), error(values_at_nodes(facade), expected, 1e-9))
+    for x in (.5, 1.5):
+        error([facade.members["b"].moment("Mz", x)], [ref.members["b"].moment("Mz", x)], 1e-9)

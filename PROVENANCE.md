@@ -64,3 +64,23 @@ public analysis calls and matching conventions. No reference code is incorporate
   participation is φᵀMr for a unit translation vector r over free coordinates. Its square is effective mass.
 - Closed-form first bending frequencies use β²√(EI/(ρA))/(2πL²), with β = π for simple
   supports and the first positive root of cos(β)cosh(β) = −1 for a cantilever.
+
+## Constraints, buckling and response spectra
+
+Rigid arm kinematics follow small-rotation virtual work. At offset r the translation
+is u + θ × r. Project onto the floor plane for diaphragm ties. Substitution of
+u = Tq + u₀ gives TᵀKT and Tᵀ(f − Ku₀). The transpose transfers force and moment
+to the retained coordinates. Subdivision restricts each linear load polynomial to
+successive clear spans, keeping releases only at the outer faces.
+
+For buckling, project −Kg against an elastic-energy orthonormal basis and invert
+positive Ritz values. Apply released-coordinate recovery on both sides of Kg.
+The Euler reference is π²EI/(KL)² with K equal to 1 for pinned ends and 0.5 for
+fixed ends. A guided column with zero end rotations and free sway has K equal to 1.
+
+Modal loads follow *Dynamics of Structures*, chapters on response spectrum analysis.
+Each mass-normalized mode contributes MφΓSa. The equal-damping correlation follows
+*A replacement for the SRSS method in seismic analysis* (1981), DOI 10.1002/eqe.4290090207.
+For frequency ratio r ≤ 1 and damping ζ the coefficient is
+8ζ²(1+r)r^(3/2) / ((1−r²)² + 4ζ²r(1+r)²). CQC takes the square root of the quadratic
+form in signed modal responses. SRSS uses identity correlation.

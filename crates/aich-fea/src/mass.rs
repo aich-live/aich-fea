@@ -39,6 +39,19 @@ pub fn apply(m: &Model, es: &[Element], u: &[Six]) -> Vec<Six> {
         e.condense(&mut forces);
         scatter(&mut y, e, forces);
     }
+    for floor in m.diaphragms.iter().filter(|f| f.lump) {
+        let k = floor.normal;
+        let a = floor.master;
+        for &b in &floor.slaves {
+            let r = from_fn(|i| m.nodes[b].xyz[i] - m.nodes[a].xyz[i]);
+            let moment = cross(r, from_fn(|i| y[b][i]));
+            y[a][k + 3] += moment[k];
+            for i in [(k + 1) % 3, (k + 2) % 3, k + 3] {
+                let v = std::mem::take(&mut y[b][i]);
+                y[a][i] += v;
+            }
+        }
+    }
     for (n, row) in m.nodes.iter().zip(&mut y) {
         for (x, fixed) in row.iter_mut().zip(n.fixed) {
             if fixed {

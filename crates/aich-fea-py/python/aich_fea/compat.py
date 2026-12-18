@@ -28,8 +28,9 @@ def vector(direction, value):
     return values
 
 
-def check_spans(nodes, members):
-    """Reject intermediate joints before treating each physical member as one element."""
+def split_spans(nodes, members):
+    """Keep separate section diagrams between successive joints."""
+    nodes = list(nodes)
     positions = [node.xyz for node in nodes]
     ordered = [sorted((xyz[i], j) for j, xyz in enumerate(positions)) for i in range(3)]
     for m in members:
@@ -39,11 +40,18 @@ def check_spans(nodes, members):
         rows = ordered[axis]
         first = bisect_right(rows, (low, len(nodes)))
         last = bisect_left(rows, (high, -1))
+        joints = []
         for value, j in rows[first:last]:
             point = positions[j]
             t = (value-a[axis])/m.delta[axis]
             if all(abs(point[i] - a[i] - t*m.delta[i]) < 1e-10*m.L() for i in range(3)):
-                raise NotImplementedError("automatic member subdivision")
+                joints.append((t*m.L(), j))
+        m.parts = []
+        if joints:
+            i, j = m.data["nodes"]
+            cuts = [(0., i), *sorted(joints), (m.L(), j)]
+            for (x, a_id), (y, b_id) in zip(cuts, cuts[1:]):
+                m.split(nodes[a_id], nodes[b_id], x, y)
 
 
 class FEModel3D:
@@ -97,6 +105,12 @@ class FEModel3D:
         flags = [support_DX, support_DY, support_DZ, support_RX, support_RY, support_RZ]
         self.nodes[node_name].fixed = list(map(bool, flags))
 
+    def def_node_disp(self, node_name, direction, magnitude, case="Case 1"):
+        node = self.nodes[node_name]
+        d = DOF.index(direction)
+        node.fixed[d] = True
+        self._case(case).setdefault("enforced", {})[node.ID, d] = magnitude
+
     def def_releases(self, member_name, Dxi=False, Dyi=False, Dzi=False, Rxi=False, Ryi=False,
                      Rzi=False, Dxj=False, Dyj=False, Dzj=False, Rxj=False, Ryj=False, Rzj=False):
         flags = [Dxi, Dyi, Dzi, Rxi, Ryi, Rzi, Dxj, Dyj, Dzj, Rxj, Ryj, Rzj]
@@ -146,7 +160,7 @@ class FEModel3D:
         if not self.combos:
             self.add_load_combo("Combo 1", {"Case 1": 1.})
         members = list(self.members.values())
-        check_spans(self.nodes.values(), members)
+        split_spans(self.nodes.values(), members)
         return dict(nodes=[dict(xyz=n.xyz, fixed=n.fixed) for n in self.nodes.values()],
                     members=[m.data for m in members], materials=[m.material for m in members],
                     sections=[m.section for m in members])
@@ -165,6 +179,20 @@ class FEModel3D:
     def _static(self, second):
         data = self._model()
         data["cases"] = [self._combine(name, factors) for name, factors in self.combos.items()]
+        parts = [p for m in self.members.values() for _, p in (m.parts or [(0., m)])]
+        if len(parts) != len(self.members):
+            data["members"] = [p.data for p in parts]
+            for c in data["cases"]:
+                c["loads"] = []
+                factors = self.combos[c["name"]]
+                for i, p in enumerate(parts):
+                    for case, load in p.loads:
+                        if case in factors:
+                            v = dict(load, member=i)
+                            for key in ("force", "end_force"):
+                                if key in v:
+                                    v[key] = [x*factors[case] for x in v[key]]
+                            c["loads"].append(v)
         if second:
             unsupported(pdelta_releases=any(any(m["releases"]) for m in data["members"]))
             data["pdelta"] = dict(tolerance=1e30, max_iterations=1)
@@ -174,14 +202,16 @@ class FEModel3D:
             u = np.array(result["displacements"])
             reactions = np.array(result["reactions"])
             first = np.array(next(initial)["displacements"]) if second else None
-            for member, r in zip(self.members.values(), result["members"]):
+            for member, r in zip(parts, result["members"]):
                 member.store(name, self.combos[name], u, r["ends"], first, reactions)
             self._store(name, u, reactions)
 
     def _combine(self, name, factors):
-        nodal, loads = [], []
+        nodal, loads, enforced = [], [], []
         for case, k in factors.items():
             source = self._case(case)
+            for (i, d), v in source.get("enforced", {}).items():
+                enforced.append([i, d, k*v])
             for index, force in source["nodal"]:
                 nodal.append([index, [k*v for v in force]])
             for load in source["loads"]:
@@ -190,7 +220,7 @@ class FEModel3D:
                     if key in load:
                         scaled[key] = [k*v for v in load[key]]
                 loads.append(scaled)
-        return dict(name=name, nodal=nodal, loads=loads)
+        return dict(name=name, nodal=nodal, loads=loads, enforced=enforced)
 
     def _store(self, name, u, reactions):
         for node, row, forces in zip(self.nodes.values(), u, reactions):

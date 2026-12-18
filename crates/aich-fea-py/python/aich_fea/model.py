@@ -36,6 +36,7 @@ class _Connection(TypedDict):
 
 class Member(_Connection, total=False):
     reference: list[float]
+    offsets: list[float]
     roll: float
     releases: list[bool]
 
@@ -58,6 +59,8 @@ class _Named(TypedDict):
 
 
 class Case(_Named, total=False):
+    enforced: list[tuple[int, int, float]]
+    gravity: list[float]
     nodal: list[tuple[int, list[float]]]
     loads: list[Load]
 
@@ -78,9 +81,25 @@ class _Frame(TypedDict):
     members: list[Member]
 
 
+class Spectrum(TypedDict):
+    table: list[tuple[float, float]]
+    directions: list[int]
+    damping: float
+
+
+class Diaphragm(TypedDict):
+    master: int
+    slaves: list[int]
+    normal: int
+    lump: bool
+
+
 class Model(_Frame, total=False):
     cases: list[Case]
     combinations: list[Combination]
     stations: list[float]
     pdelta: Iteration
     modes: int
+    combination: int
+    spectrum: Spectrum
+    diaphragms: list[Diaphragm]

@@ -74,6 +74,7 @@ pub struct Element {
     pub nodes: [usize; 2],
     pub l: f64,
     pub rigidity: [f64; 4],
+    arms: [f64; 2],
     axes: Basis,
     pub axial: f64,
     polar: f64,
@@ -89,6 +90,9 @@ impl Element {
             "bad member index",
         )?;
         let (axes, l) = basis(m, e)?;
+        let [a, b] = e.offsets;
+        let l = l - a - b;
+        require(a >= 0. && b >= 0. && l > 0., "invalid offsets")?;
         let mat = &m.materials[e.material];
         let s = &m.sections[e.section];
         let rigidity = [mat.e * s.a, mat.g * s.j, mat.e * s.iy, mat.e * s.iz];
@@ -96,28 +100,9 @@ impl Element {
         if axial != 0. {
             geometric(&mut k, l, axial, (s.iy + s.iz) / s.a);
         }
-        let mut eliminated = Vec::new();
-        let scale: Vector = from_fn(|i| k[i][i]);
-        for (p, &released) in e.releases.iter().enumerate() {
-            if !released {
-                continue;
-            }
-            let row = k[p];
-            if row[p] <= 1e-12 * scale[p] {
-                return Err(singular(e.nodes[p / 6] * 6 + p % 6));
-            }
-            eliminated.push((p, row));
-            for (i, r) in k.iter_mut().enumerate() {
-                for (j, v) in r.iter_mut().enumerate() {
-                    if i == p || j == p {
-                        *v = 0.;
-                    } else {
-                        *v -= row[i] * row[j] / row[p];
-                    }
-                }
-            }
-        }
+        let eliminated = release(&mut k, e)?;
         Ok(Self {
+            arms: [a, -b],
             nodes: e.nodes,
             l,
             rigidity,
@@ -131,23 +116,50 @@ impl Element {
     pub fn local(&self, v: Three) -> Three {
         self.axes.map(|a| dot(a, v))
     }
-    pub fn global(&self, v: Vector) -> Vector {
+    pub fn global(&self, mut v: Vector) -> Vector {
+        for (i, r) in [0, 6].into_iter().zip(self.arms) {
+            v[i + 5] += r * v[i + 1];
+            v[i + 4] -= r * v[i + 2];
+        }
         from_fn(|i| (0..3).map(|j| self.axes[j][i % 3] * v[i / 3 * 3 + j]).sum())
     }
     pub fn dof(&self, i: usize) -> usize {
         self.nodes[i / 6] * 6 + i % 6
     }
     pub fn coordinates(&self, u: &[Six]) -> Vector {
-        from_fn(|i| {
+        let mut d: Vector = from_fn(|i| {
             let v = &u[self.nodes[i / 6]];
             dot(self.axes[i % 3], from_fn(|j| v[i % 6 / 3 * 3 + j]))
-        })
+        });
+        for (i, r) in [0, 6].into_iter().zip(self.arms) {
+            d[i + 1] += r * d[i + 5];
+            d[i + 2] -= r * d[i + 4];
+        }
+        d
+    }
+    pub fn initial(&self, u: &[Six], n: f64) -> Vector {
+        let mut g = [[0.; 12]; 12];
+        geometric(&mut g, self.l, n, self.polar);
+        let mut d = self.coordinates(u);
+        self.restore(&mut d, [0.; 12]);
+        let mut f = g.map(|row| product(row, d));
+        self.condense(&mut f);
+        f
     }
     pub fn assemble(&self, f: &mut Factor) {
         for i in 0..12 {
             let row = self.global(from_fn(|j| {
                 (0..3)
-                    .map(|a| self.axes[a][i % 3] * self.k[i / 3 * 3 + a][j])
+                    .map(|a| {
+                        let p = i / 3 * 3 + a;
+                        let r = self.arms[i / 6];
+                        let extra = match p % 6 {
+                            4 => -r * self.k[p - 2][j],
+                            5 => r * self.k[p - 4][j],
+                            _ => 0.,
+                        };
+                        self.axes[a][i % 3] * (self.k[p][j] + extra)
+                    })
                     .sum()
             }));
             for (j, v) in row.into_iter().enumerate() {
@@ -217,4 +229,29 @@ fn geometric(k: &mut Matrix, l: f64, n: f64, polar: f64) {
             }
         }
     }
+}
+
+fn release(k: &mut Matrix, e: &Member) -> Result<Vec<(usize, Vector)>, Error> {
+    let mut eliminated = Vec::new();
+    let scale: Vector = from_fn(|i| k[i][i]);
+    for (p, &released) in e.releases.iter().enumerate() {
+        if !released {
+            continue;
+        }
+        let row = k[p];
+        if row[p] <= 1e-12 * scale[p] {
+            return Err(singular(e.nodes[p / 6] * 6 + p % 6));
+        }
+        eliminated.push((p, row));
+        for (i, r) in k.iter_mut().enumerate() {
+            for (j, v) in r.iter_mut().enumerate() {
+                if i == p || j == p {
+                    *v = 0.;
+                } else {
+                    *v -= row[i] * row[j] / row[p];
+                }
+            }
+        }
+    }
+    Ok(eliminated)
 }

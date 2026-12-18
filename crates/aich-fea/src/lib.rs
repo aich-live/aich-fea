@@ -1,6 +1,9 @@
 // Static and modal analysis of spatial Euler-Bernoulli frames.
 // Linear cases share one factorization. Geometric updates refactor per combination.
 #![forbid(unsafe_code)]
+mod building;
+use building::physical::Mesh;
+pub use building::{buckling, spectrum, BucklingMode, Directional, Peak};
 mod element;
 mod loads;
 mod mass;
@@ -63,7 +66,7 @@ fn assemble(m: &Model, axial: &[f64]) -> Result<(Vec<Element>, Factor), Error> {
     })
     .into_iter()
     .collect::<Result<Vec<_>, _>>()?;
-    let mut factor = Factor::new(m);
+    let mut factor = Factor::new(m, building::links(m)?);
     for e in &elements {
         e.assemble(&mut factor);
     }
@@ -83,7 +86,8 @@ pub fn pdelta(m: &Model) -> Result<Vec<Solution>, Error> {
     statics(m, true)
 }
 fn statics(m: &Model, second: bool) -> Result<Vec<Solution>, Error> {
-    validate(m)?;
+    let mesh = Mesh::new(m)?;
+    let m = &mesh.model;
     require(!m.cases.is_empty(), "missing cases")?;
     let (elements, factor) = assemble(m, &vec![0.; m.members.len()])?;
     let run = |name: &str, terms: &[(usize, f64)]| {
@@ -97,18 +101,7 @@ fn statics(m: &Model, second: bool) -> Result<Vec<Solution>, Error> {
                 iteration,
             })?;
             let (next, forces) = analyze(m, &es, &f, name, terms)?;
-            let mut change = 0_f64;
-            let mut scale = 0_f64;
-            for (a, b) in result
-                .displacements
-                .iter()
-                .flatten()
-                .zip(next.displacements.iter().flatten())
-            {
-                change = change.max((a - b).abs());
-                scale = scale.max(b.abs());
-            }
-            if change <= scale * m.pdelta.tolerance {
+            if converged(m, &result, &next) {
                 return Ok(next);
             }
             result = next;
@@ -125,6 +118,9 @@ fn statics(m: &Model, second: bool) -> Result<Vec<Solution>, Error> {
     }
     for c in &m.combinations {
         results.push(run(&c.name, &c.factors)?);
+    }
+    for s in &mut results {
+        mesh.join(s);
     }
     Ok(results)
 }
@@ -146,6 +142,23 @@ fn collect_loads(
             require(n < rhs.len(), "invalid node index")?;
             for (a, b) in rhs[n].iter_mut().zip(v) {
                 *a += k * b;
+            }
+        }
+        let g = m.cases[i].gravity;
+        if g != [0.; 3] {
+            for (j, e) in elements.iter().enumerate() {
+                let v = &m.members[j];
+                let force =
+                    g.map(|a| a * m.materials[v.material].density * m.sections[v.section].a);
+                let q = Load {
+                    member: j,
+                    global: true,
+                    force,
+                    end: Some(e.l),
+                    end_force: Some(force),
+                    ..Load::default()
+                };
+                loads[j].push(Span::new(e, &q, k)?);
             }
         }
         for q in &m.cases[i].loads {
@@ -174,7 +187,17 @@ fn analyze(
         scatter(&mut rhs, e, p);
         data.push((p, offsets));
     }
-    let displacements = factor.solve(&rhs);
+    let imposed = building::prescribed(m, terms, elements, &mut rhs)?;
+    let mut displacements = factor.solve(&rhs);
+    for (x, v) in displacements
+        .iter_mut()
+        .flatten()
+        .zip(imposed.iter().flatten())
+    {
+        if *v != 0. {
+            *x += v;
+        }
+    }
 
     let (members, axial) = recover(m, elements, &loads, &data, &displacements, &mut balance);
     let (reactions, residual) = equilibrium(m, &displacements, balance)?;
@@ -222,6 +245,18 @@ fn recover(
 }
 fn equilibrium(m: &Model, u: &[Six], mut balance: Vec<Six>) -> Result<(Vec<Six>, Six), Error> {
     let mut residual = [0.; 6];
+    if !m.diaphragms.is_empty() {
+        let map = building::links(m)?;
+        for (i, row) in map.iter().enumerate() {
+            if row[0].0 != i {
+                let v = balance[i / 6][i % 6] + u[i / 6][i % 6] * m.nodes[i / 6].springs[i % 6];
+                for &(j, c) in row {
+                    balance[j / 6][j % 6] += c * v;
+                }
+                balance[i / 6][i % 6] -= v;
+            }
+        }
+    }
     for ((node, row), disp) in m.nodes.iter().zip(&mut balance).zip(u) {
         let mut error = [0.; 6];
         for i in 0..6 {
@@ -242,4 +277,19 @@ fn equilibrium(m: &Model, u: &[Six], mut balance: Vec<Six>) -> Result<(Vec<Six>,
         }
     }
     Ok((balance, residual))
+}
+
+fn converged(m: &Model, result: &Solution, next: &Solution) -> bool {
+    let mut change = 0_f64;
+    let mut scale = 0_f64;
+    for (a, b) in result
+        .displacements
+        .iter()
+        .flatten()
+        .zip(next.displacements.iter().flatten())
+    {
+        change = change.max((a - b).abs());
+        scale = scale.max(b.abs());
+    }
+    change <= scale * m.pdelta.tolerance
 }

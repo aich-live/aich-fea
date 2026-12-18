@@ -13,7 +13,7 @@ fn run() -> Result<(), Error> {
         [flag, value] if flag == "--analysis" => value,
         _ => {
             return Err(Error::Invalid(
-                "expected --analysis linear|pdelta|modal".into(),
+                "expected --analysis linear|pdelta|modal|buckling|spectrum".into(),
             ))
         }
     };
@@ -21,6 +21,8 @@ fn run() -> Result<(), Error> {
     match analysis {
         "linear" => serde_json::to_writer(out, &aich_fea::solve(&m)?),
         "pdelta" => serde_json::to_writer(out, &aich_fea::pdelta(&m)?),
+        "buckling" => serde_json::to_writer(out, &aich_fea::buckling(&m, m.modes.unwrap_or(1))?),
+        "spectrum" => serde_json::to_writer(out, &aich_fea::spectrum(&m, m.modes.unwrap_or(1))?),
         "modal" => serde_json::to_writer(out, &aich_fea::modal(&m, m.modes.unwrap_or(1))?),
         _ => return Err(Error::Invalid("unknown analysis".into())),
     }

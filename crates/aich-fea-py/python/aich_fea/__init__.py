@@ -7,7 +7,7 @@ from ._native import run
 from .model import Case, Combination, Iteration, Load, Material, Member, Model, Node, Section
 
 __all__ = ["Case", "Combination", "Iteration", "Load", "Material", "Member", "Model", "Node",
-           "Section", "solve", "pdelta", "modal"]
+           "Section", "solve", "pdelta", "modal", "spectrum", "buckling"]
 
 
 def _solve(model: Model | dict, analysis: str) -> list[dict]:
@@ -24,3 +24,11 @@ def pdelta(model: Model | dict) -> list[dict]:
 
 def modal(model: Model | dict, n: int = 1) -> list[dict]:
     return _solve(dict(model, modes=n), "modal")
+
+
+def buckling(model: Model | dict, n: int = 1) -> list[dict]:
+    return _solve(dict(model, modes=n), "buckling")
+
+
+def spectrum(model: Model | dict, n: int = 1) -> list[dict]:
+    return _solve(dict(model, modes=n), "spectrum")

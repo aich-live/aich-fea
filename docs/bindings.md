@@ -7,13 +7,16 @@ PyNiteFEA 3.2.0 is the test reference. The runtime has no dependency on it.
 ## Named frame subset
 
 Use add_node, add_material, add_section and add_member in dependency order. Use distinct names
-and split members explicitly at intermediate joints. Only endpoint connectivity is modeled.
+and place intermediate joints on the member axis for automatic subdivision.
 Coordinates, loads, moduli and section properties must share a consistent system of units.
 Member rotation is in degrees about local x. Local y follows projected global Y, or negative
 global X for upward vertical members and positive global X for downward members.
 
 - def_support sets six global restraints in DX, DY, DZ, RX, RY, RZ order. def_releases
   uses the same local ordering for the i end then the j end. Restrain unused degrees of freedom.
+- def_node_disp(node_name, direction, magnitude, case="Case 1") restrains a coordinate and
+  sets its case motion. add_member_self_weight("FY", -1, case="G") applies downward weight
+  to existing members when density is weight per volume.
 - add_node_load uses FX through MZ. add_member_pt_load and add_member_dist_load take
   local Fx, Fy, Fz or global FX, FY, FZ and physical distances from i. Distributed values
   are forces per length. add_load_combo takes a case-to-factor mapping. The default is
@@ -34,8 +37,7 @@ global X for upward vertical members and positive global X for downward members.
 Unsupported model methods raise NotImplementedError naming the method. Unsupported options
 include fy, tension_only, comp_only, member point moments, combination tags, logging,
 statics reporting, disabling stability checks, dense solves, custom max_iter, releases in
-P-Δ and modal conversion of applied loads. Use one physical member per span. Automatic
-subdivision, direct model mutation and plotting are outside this interface.
+P-Δ and modal conversion of applied loads. Direct model mutation and plotting are outside this interface.
 
 ## Verification
 

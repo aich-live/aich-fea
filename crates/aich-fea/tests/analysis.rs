@@ -74,6 +74,7 @@ fn column() -> Model {
         name: "P".into(),
         nodal: vec![(1, [-1., 1., 0., 0., 0., 0.])],
         loads: vec![],
+        ..Case::default()
     });
     m.combinations.push(Combination {
         name: "double".into(),

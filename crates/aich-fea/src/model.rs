@@ -21,6 +21,12 @@ pub struct Model {
     pub combinations: Vec<Combination>,
     #[serde(default)]
     pub stations: Vec<f64>,
+    #[serde(default)]
+    pub diaphragms: Vec<Diaphragm>,
+    #[serde(default)]
+    pub spectrum: Option<Spectrum>,
+    #[serde(default)]
+    pub combination: usize,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -63,6 +69,8 @@ pub struct Member {
     #[serde(default)]
     pub roll: f64,
     #[serde(default)]
+    pub offsets: [f64; 2],
+    #[serde(default)]
     pub releases: [bool; 12],
 }
 
@@ -74,6 +82,10 @@ pub struct Case {
     pub nodal: Vec<(usize, Six)>,
     #[serde(default)]
     pub loads: Vec<Load>,
+    #[serde(default)]
+    pub gravity: Three,
+    #[serde(default)]
+    pub enforced: Vec<(usize, usize, f64)>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -123,6 +135,7 @@ pub struct Station {
 #[derive(Debug, Serialize, PartialEq)]
 pub enum Error {
     Invalid(String),
+    NoCompression { name: String },
     Buckling { name: String, iteration: usize },
     NonConvergence { name: String, iterations: usize },
     Instability { node: usize, dof: String },
@@ -159,4 +172,21 @@ pub struct Mode {
     pub shape: Vec<Six>,
     pub participation: Three,
     pub effective_mass: Three,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Diaphragm {
+    pub master: usize,
+    pub slaves: Vec<usize>,
+    pub normal: usize,
+    #[serde(default)]
+    pub lump: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spectrum {
+    pub table: Vec<(f64, f64)>,
+    pub directions: Vec<usize>,
+    pub damping: f64,
 }

@@ -111,3 +111,37 @@ frames each and a componentwise relative limit of 1e-6. The linear limit remains
 The same frames exercise the four lowest frequencies. The reference mass combination contains
 only member self-weight with unit gravity. This reproduces the input mass density without
 converting applied forces into additional point masses. Frequency comparisons use 1e-6 relative.
+
+## Building inputs
+
+The following optional fields extend the model. Indices start at zero.
+
+- A case can contain `"gravity":[0,-9.81,0]` and `"enforced":[[3,1,-0.01]]`.
+  Gravity times mass density times area gives the global line load. Use unit acceleration
+  with weight density for statics. Each prescribed triple gives node, fixed coordinate
+  (0–5) and displacement or rotation. Unspecified restraints stay at zero. Case factors
+  scale both terms, including in second-order analysis.
+- Member `"offsets":[0.2,0.3]` gives rigid lengths at i and j. Their sum must be less
+  than the node distance. The flexible span carries mass and distributed loads.
+  Load distances and station fractions start at the i face and end at the j face.
+  End actions and releases refer to those faces. Node reactions include the lever arms.
+  Interior nodes on the axis create segments with continuous internal joints. A cut at
+  an interior node uses the segment to its right. Keep joints outside rigid zones.
+- `"diaphragms":[{"master":4,"slaves":[5,6],"normal":2,"lump":true}]` ties X, Y
+  and rotation about Z on a constant-Z floor. Normal 0 or 1 selects X or Y instead.
+  Leave slave coordinates in the plane and their normal rotation free. Restrain unused
+  master coordinates. Nested constraints are unsupported. The optional lump flag gathers
+  in-plane inertia forces and their moments at the master, preserving eccentric coupling.
+- Buckling uses `"combination":0` by default, indexing combinations or, when absent,
+  cases. The output contains positive critical multipliers `factor` in ascending order
+  and nodal `shape` arrays scaled to unit maximum absolute component. `NoCompression`
+  identifies a reference state without compressive axial strain. Refine columns with
+  intermediate nodes for mesh convergence.
+- For spectrum analysis supply an acceleration table with increasing nonnegative periods,
+  global translation axes and a common damping ratio between zero and one, for example
+  `"spectrum":{"table":[[0,2],[0.5,4],[3,0.5]],"directions":[0,2],"damping":0.05}`.
+  Interpolation is linear with constant endpoint continuation. Use acceleration in model
+  units at the chosen damping. Each direction returns signed modal participation factors,
+  effective masses, and `srss` and `cqc` objects with peak displacements, reactions,
+  local member `ends` and `base_shear`. Peaks are unsigned and need not occur together.
+  Base shear combines signed modal reaction sums. Both analyses use `modes` (default 1).

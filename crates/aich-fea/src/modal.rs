@@ -3,19 +3,19 @@
 use crate::*;
 type Field = Vec<Six>;
 
-fn inner(x: &[Six], y: &[Six]) -> f64 {
+pub(crate) fn inner(x: &[Six], y: &[Six]) -> f64 {
     x.iter()
         .flatten()
         .zip(y.iter().flatten())
         .map(|(a, b)| a * b)
         .sum()
 }
-fn add(x: &mut [Six], a: f64, y: &[Six]) {
+pub(crate) fn add(x: &mut [Six], a: f64, y: &[Six]) {
     for (v, w) in x.iter_mut().flatten().zip(y.iter().flatten()) {
         *v += a * w;
     }
 }
-fn scale(x: &mut [Six], a: f64) {
+pub(crate) fn scale(x: &mut [Six], a: f64) {
     for v in x.iter_mut().flatten() {
         *v *= a;
     }
@@ -49,7 +49,7 @@ fn orthogonal(m: &Model, es: &[Element], block: Vec<Field>) -> Vec<Pair> {
 fn rotate(x: &mut f64, y: &mut f64, c: f64, s: f64) {
     (*x, *y) = (c * *x - s * *y, s * *x + c * *y);
 }
-fn diagonalize(mut a: Vec<Vec<f64>>) -> Vec<(f64, Vec<f64>)> {
+pub(crate) fn diagonalize(mut a: Vec<Vec<f64>>) -> Vec<(f64, Vec<f64>)> {
     let n = a.len();
     let mut v = vec![vec![0.; n]; n];
     for (i, row) in v.iter_mut().enumerate() {
@@ -132,12 +132,15 @@ fn extract(basis: &[Pair], z: &[Field], n: usize) -> Option<Vec<Mode>> {
 }
 
 pub fn modal(m: &Model, n: usize) -> Result<Vec<Mode>, Error> {
-    validate(m)?;
+    let mesh = Mesh::new(m)?;
+    modes(&mesh.model, n)
+}
+pub(crate) fn modes(m: &Model, n: usize) -> Result<Vec<Mode>, Error> {
     let free = m.nodes.iter().flat_map(|v| v.fixed).filter(|f| !*f).count();
     require(n > 0 && n <= free, "invalid mode count")?;
     let (es, factor) = assemble(m, &vec![0.; m.members.len()])?;
     let mut seed = 17429_u64;
-    let mut block = (0..free.min(2 * n + 6))
+    let mut block: Vec<Field> = (0..free.min(2 * n + 6))
         .map(|_| {
             m.nodes
                 .iter()
@@ -154,6 +157,9 @@ pub fn modal(m: &Model, n: usize) -> Result<Vec<Mode>, Error> {
                 .collect()
         })
         .collect();
+    for q in &mut block {
+        building::expand(&factor.map, q);
+    }
     for _ in 0..150 {
         let basis = orthogonal(m, &es, block);
         require(basis.len() >= n, "insufficient independent mass")?;

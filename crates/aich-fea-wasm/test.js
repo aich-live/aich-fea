@@ -57,3 +57,12 @@ test('example worker can solve twice without reinitialization', async () => {
     await worker.terminate()
   }
 })
+
+test('building analyses', () => {
+  const frame = {...model, cases:[{name:'compression', nodal:[[1,[-1,-2,-2,0,0,0]]]}]}
+  assert.ok(solve({...frame, analysis:'buckling'})[0].factor > 0)
+  const spectrum = {table:[[0,1]], directions:[0,1], damping:0.05}
+  const peaks = solve({...frame, analysis:'spectrum', spectrum, modes:2})
+  assert.equal(peaks.length, 2)
+  assert.ok(peaks[0].cqc.base_shear > 0)
+})

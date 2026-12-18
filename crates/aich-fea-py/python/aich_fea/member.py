@@ -16,6 +16,7 @@ class Member:
         self.loads = []
         self.weights = []
         self.results = {}
+        self.parts = []
         a, b = ends
         delta = np.subtract(b.xyz, a.xyz)
         self.length = math.sqrt(sum(v*v for v in delta))
@@ -90,7 +91,30 @@ class Member:
             correction = (kg[[5,4]] - kg[[11,10]]/2)*[1,-1]*self.length/(3*self.ei)
         self.results[name] = (factors, u[ids], forces, first is not None, correction)
 
+    def split(self, a, b, x, y):
+        p = Member(self.index, [a, b], self.material, self.section, math.degrees(self.data["roll"]))
+        for i, node in enumerate([a, b]):
+            if node.ID == self.data["nodes"][i]:
+                end = slice(6*i, 6*i+6)
+                p.data["releases"][end] = self.data["releases"][end]
+        for case, q in self.loads:
+            start = q["start"]
+            if "end" not in q:
+                if x <= start < y or start == y == self.length:
+                    p.loads.append((case, dict(q, start=start-x)))
+                continue
+            lo, hi = max(x, start), min(y, q["end"])
+            if hi > lo:
+                force = np.array(q["force"])
+                slope = (q["end_force"]-force)/(q["end"]-start)
+                v = dict(q, start=lo-x, end=min(hi-x, p.L()), force=(force+slope*(lo-start)).tolist(),
+                         end_force=(force+slope*(hi-start)).tolist())
+                p.loads.append((case, v))
+        self.parts.append((x, p))
+
     def diagram(self, name):
+        if self.parts:
+            return Physical(self.parts, name)
         if not isinstance(name, str):
             raise NotImplementedError("combo_tags")
         result = self.results[name]
@@ -133,3 +157,17 @@ class Member:
 
     min_moment = min_shear
     min_deflection = min_shear
+
+
+class Physical:
+    def __init__(self, parts, name):
+        self.parts = [(x, p.diagram(name)) for x, p in parts]
+
+    def at(self, key, x):
+        for start, diagram in reversed(self.parts):
+            if x >= start:
+                return diagram.at(key, min(x-start, diagram.length))
+        raise ValueError("negative station")
+
+    def extreme(self, key, select):
+        return select(d.extreme(key, select) for _, d in self.parts)

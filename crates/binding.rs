@@ -8,6 +8,12 @@ pub fn run(input: &str, analysis: &str) -> Result<String, String> {
     match analysis {
         "linear" => serde_json::to_string(&aich_fea::solve(&model).map_err(error)?),
         "pdelta" => serde_json::to_string(&aich_fea::pdelta(&model).map_err(error)?),
+        "buckling" => serde_json::to_string(
+            &aich_fea::buckling(&model, model.modes.unwrap_or(1)).map_err(error)?,
+        ),
+        "spectrum" => serde_json::to_string(
+            &aich_fea::spectrum(&model, model.modes.unwrap_or(1)).map_err(error)?,
+        ),
         "modal" => serde_json::to_string(
             &aich_fea::modal(&model, model.modes.unwrap_or(1)).map_err(error)?,
         ),

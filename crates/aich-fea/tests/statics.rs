@@ -35,6 +35,7 @@ fn beam(force: Six) -> Model {
             name: "load".into(),
             nodal: vec![(1, force)],
             loads: vec![],
+            ..Case::default()
         }],
         ..Model::default()
     }

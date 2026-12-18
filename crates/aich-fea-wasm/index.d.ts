@@ -7,16 +7,20 @@ type Load = {member: number, global?: boolean, start: number, force: Three} &
   ({end: number, end_force: Three} | {end?: never, end_force?: never})
 
 export interface Model {
-  analysis?: 'linear' | 'pdelta' | 'modal'
+  analysis?: 'linear' | 'pdelta' | 'modal' | 'spectrum' | 'buckling'
   nodes: {xyz: Three, fixed?: Flags, mass?: Six, springs?: Six}[]
   materials: {e: number, g: number, nu: number, density: number}[]
   sections: {a: number, iy: number, iz: number, j: number}[]
   members: {nodes: [number, number], material: number, section: number,
-            reference?: Three, releases?: [...Flags, ...Flags], roll?: number}[]
-  cases?: {name: string, nodal?: [number, Six][], loads?: Load[]}[]
+            reference?: Three, releases?: [...Flags, ...Flags], offsets?: [number, number], roll?: number}[]
+  cases?: {name: string, nodal?: [number, Six][], loads?: Load[],
+           gravity?: Three, enforced?: [number, number, number][]}[]
   combinations?: {name: string, factors: [number, number][]}[]
   stations?: number[]
   pdelta?: {max_iterations: number, tolerance: number}
+  combination?: number
+  diaphragms?: {master: number, slaves: number[], normal: number, lump?: boolean}[]
+  spectrum?: {table: [number, number][], directions: number[], damping: number}
   modes?: number
 }
 
@@ -36,6 +40,17 @@ export interface Mode {
   effective_mass: Three
 }
 
+export interface BucklingMode {factor: number, shape: Six[]}
+export interface Peak {base_shear: number, displacements: Six[], reactions: Six[], ends: [Six, Six][]}
+export interface Directional {
+  direction: number
+  participation: number[]
+  effective_mass: number[]
+  srss: Peak
+  cqc: Peak
+}
+export function solve(model: Model & {analysis: 'buckling'}): BucklingMode[]
+export function solve(model: Model & {analysis: 'spectrum'}): Directional[]
 export function solve(model: Model & {analysis: 'modal'}): Mode[]
 export function solve(model: Model & {analysis?: 'linear' | 'pdelta'}): Solution[]
-export function solve(model: Model | string): Solution[] | Mode[]
+export function solve(model: Model | string): Solution[] | Mode[] | BucklingMode[] | Directional[]

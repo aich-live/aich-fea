@@ -20,6 +20,8 @@ Select an analysis on the command line. Linear statics remains the default.
 aich-fea-cli --analysis linear < model.json
 aich-fea-cli --analysis pdelta < model.json
 aich-fea-cli --analysis modal < model.json
+aich-fea-cli --analysis buckling < model.json
+aich-fea-cli --analysis spectrum < model.json
 ```
 
 Use `aich_fea::pdelta(&model)` for independent geometric iterations per case and combination.
@@ -30,6 +32,18 @@ structure. The CLI reads n from the optional `modes` field. Use consistent mass 
 The library's default `parallel` feature distributes element construction and recovery for
 64 or more members. Set `RAYON_NUM_THREADS` to size the pool. Input order determines every
 accumulation and error selection. Disable default features on the library for serial execution.
+
+## Building analysis
+
+Collinear interior nodes split a physical member automatically. Results retain the input
+member order. Use member `offsets` for rigid end zones, case `gravity` for self-weight and
+`enforced` for support motion. Model `diaphragms` tie floor translations and rotation
+to master nodes by exact elimination.
+
+Call `buckling(&model, n)` for critical factors and shapes or `spectrum(&model, n)` for
+directional SRSS and CQC peaks. Python uses the same function names with dictionary inputs.
+In WebAssembly set `analysis` to `"buckling"` or `"spectrum"` and specify `modes`.
+See [building inputs and results](docs/model-format.md#building-inputs).
 
 ## Rust
 
