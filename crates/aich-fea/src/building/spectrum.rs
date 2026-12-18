@@ -80,8 +80,8 @@ pub fn spectrum(m: &Model, n: usize) -> Result<Vec<Directional>, Error> {
     let spec = parameters(m)?;
     let mesh = Mesh::new(m)?;
     let mut model = mesh.model.clone();
-    let modes = modal::modes(&model, n)?;
     let (es, f) = assemble(&model, &vec![0.; model.members.len()])?;
+    let modes = modal::modes(&model, n, &es, &f)?;
     let rho = spec.correlation(&modes);
     let mut result = Vec::new();
     for &d in &spec.directions {

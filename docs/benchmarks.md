@@ -87,3 +87,30 @@ and computes both combination rules. Model generation is excluded.
 | 3,150 | 0.7602 | 0.1971 |
 | 12,150 | 8.6718 | 1.2096 |
 | 49,950 | 71.5162 | 5.1326 |
+
+## Retained Krylov spaces
+
+Wall seconds for the same five grids on one eight-CPU allocation. Each cell includes one
+release CLI process, input and captured JSON output. Model generation and output inspection
+are excluded. The baseline is revision `9db6ade`. The default run leaves the worker count
+unset. The single-worker run sets `RAYON_NUM_THREADS=1`. Startup and scheduling affect
+these single observations, especially the smallest grid.
+
+| DOF | Workers | Modal old | Modal new | Buckling old | Buckling new | Gain | Spectrum old | Spectrum new |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 300 | 1 | 0.00709 | 0.00488 | 0.00625 | 0.00380 | 1.64× | 0.00651 | 0.00394 |
+| 900 | 1 | 0.03051 | 0.01303 | 0.07142 | 0.01519 | 4.70× | 0.02948 | 0.01208 |
+| 3,150 | 1 | 0.13071 | 0.05597 | 0.56746 | 0.08064 | 7.04× | 0.13108 | 0.05048 |
+| 12,150 | 1 | 0.63583 | 0.24128 | 3.47830 | 0.47834 | 7.27× | 0.53441 | 0.23399 |
+| 49,950 | 1 | 3.70809 | 1.51317 | 46.64256 | 3.85300 | 12.11× | 3.08366 | 1.13085 |
+| 300 | default | 0.00754 | 0.00528 | 0.00659 | 0.00405 | 1.63× | 0.00776 | 0.00431 |
+| 900 | default | 0.03133 | 0.01351 | 0.07122 | 0.01352 | 5.27× | 0.02922 | 0.01136 |
+| 3,150 | default | 0.12921 | 0.05706 | 0.57430 | 0.08056 | 7.13× | 0.13105 | 0.05041 |
+| 12,150 | default | 0.61099 | 0.24132 | 3.44410 | 0.48048 | 7.17× | 0.53397 | 0.22465 |
+| 49,950 | default | 3.76708 | 1.44603 | 43.37334 | 3.68476 | 11.77× | 2.89627 | 1.21669 |
+
+Use the frames from `tools/parity/dynamics.py` with two modes for buckling and spectrum.
+Run modal with three modes for timing and separately with two to check the spectrum inputs.
+Across both worker settings the largest relative differences were 3.08e−14 for buckling
+factors and 2.11e−14 for squared modal frequencies. Within each revision, the first 64 bits
+of the SHA-256 output digest agreed across worker counts for all 20 cases.

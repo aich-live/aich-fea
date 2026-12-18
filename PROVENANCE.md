@@ -38,8 +38,9 @@ and no parallel reductions. The digest test uses FNV-1a over round-trip JSON byt
 
 The energy formulations follow *Finite Element Procedures*, sections on nonlinear static
 analysis and structural dynamics, and *Dynamics of Structures*, sections on modal response.
-The eigensolver follows the projection method in *The subspace iteration method – Revisited*
-(2013). Element coefficients come from polynomial integration. Reference comparisons use
+The eigensolvers use *Numerical Methods for Large Eigenvalue Problems*, second edition,
+chapters 4 and 6 on projection and Krylov subspaces, and *The subspace iteration method
+– Revisited* (2013). Element coefficients come from polynomial integration. Reference comparisons use
 public analysis calls and matching conventions. No reference code is incorporated.
 
 - At each update evaluate tension-positive N = EA(u₂ − u₁)/L from local axial extension.
@@ -57,8 +58,8 @@ public analysis calls and matching conventions. No reference code is incorporate
   weights 1/6, with J/A for torsional inertia by reference convention. Cubic bending
   gives the first row [156, 22L, 54, −13L] scaled by member mass over 420.
   Released coordinates use the static displacement transformation and its transpose.
-- Factor K once. Apply K⁻¹M to a fixed-seed block of up to 2n+6 vectors and perform two
-  full mass-inner-product orthogonalization passes each sweep. Symmetric plane rotations
+- Factor K once, sharing the factor with response recovery. Apply K⁻¹M to a fixed-seed
+  block and perform two full mass-inner-product orthogonalization passes each sweep. Symmetric plane rotations
   diagonalize the projected inverse. For each of the largest n inverse eigenvalues μ,
   require ‖K⁻¹Mφ − μφ‖₂ ≤ 1e−9 μ‖φ‖₂. Period is 2π√μ. With φᵀMφ = 1,
   participation is φᵀMr for a unit translation vector r over free coordinates. Its square is effective mass.
@@ -73,8 +74,22 @@ u = Tq + u₀ gives TᵀKT and Tᵀ(f − Ku₀). The transpose transfers force 
 to the retained coordinates. Subdivision restricts each linear load polynomial to
 successive clear spans, keeping releases only at the outer faces.
 
+For at least 96 free components before constraint reduction and up to eight requested modes,
+retain successive Krylov spaces. Keeping earlier powers lets the projection choose polynomial
+combinations to separate clusters instead of relying on decay of a single power. Cache operator
+images and extend only the new rows and columns of the projection. Vibration advances a block
+of n directions. Buckling advances a single direction until all n residuals pass, then adds a
+fresh seed for each remaining chain and rechecks all n pairs in the combined space.
+Independent starts allow multiple directions in a repeated eigenspace. Bound storage at
+48 directions for vibration and 128 for signed buckling, where negative eigenvalues can
+also have large magnitude. For other sizes, rank breakdown or an unsuccessful bounded search,
+use inverse subspace iteration with up to 2n+6 starting directions.
+
 For buckling, project −Kg against an elastic-energy orthonormal basis and invert
-positive Ritz values. Apply released-coordinate recovery on both sides of Kg.
+positive Ritz values. Store paired displacements u and loads p = Ku. For new blocks,
+subtract earlier load directions using coefficients uᵀp before solving, then reorthogonalize
+both fields together. Check ‖−Kgφ − μKφ‖₂ ≤ 1e−8 μ‖Kφ‖₂.
+Apply released-coordinate recovery on both sides of Kg.
 The Euler reference is π²EI/(KL)² with K equal to 1 for pinned ends and 0.5 for
 fixed ends. A guided column with zero end rotations and free sway has K equal to 1.
 

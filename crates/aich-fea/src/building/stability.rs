@@ -1,20 +1,28 @@
 // Symmetric Rayleigh-Ritz projection in the elastic energy metric.
 // Retain signed initial stresses from all segments.
 use super::*;
-use crate::modal::{add, diagonalize, inner, scale};
+use crate::modal::{add, diagonalize, inner, scale, Projection};
 type Field = Vec<Six>;
 #[derive(serde::Serialize, Debug)]
 pub struct BucklingMode {
     pub factor: f64,
     pub shape: Field,
 }
-fn basis(f: &Factor, block: Vec<Field>) -> Vec<(Field, Field)> {
-    let mut result: Vec<(Field, Field)> = Vec::new();
+type Pair = (Field, Field);
+fn extend(f: &Factor, block: Vec<Field>, result: &mut Vec<Pair>) {
+    let expanding = !result.is_empty();
     for mut p in block {
+        // Remove the large components before solving to avoid cancellation in u.
+        if expanding {
+            for (v, r) in result.iter() {
+                let a = inner(&p, v);
+                add(&mut p, -a, r);
+            }
+        }
         let mut u = f.solve(&p);
         let first = inner(&p, &u);
-        for _ in 0..2 {
-            for (v, r) in &result {
+        for _ in usize::from(expanding)..2 {
+            for (v, r) in result.iter() {
                 let a = inner(&p, v);
                 add(&mut p, -a, r);
                 add(&mut u, -a, v);
@@ -28,13 +36,8 @@ fn basis(f: &Factor, block: Vec<Field>) -> Vec<(Field, Field)> {
             result.push((u, p));
         }
     }
-    result
 }
-fn extract(q: &[(Field, Field)], g: &[Field], n: usize) -> Option<Vec<BucklingMode>> {
-    let a = q
-        .iter()
-        .map(|(u, _)| g.iter().map(|p| inner(u, p)).collect())
-        .collect();
+fn extract(q: &[Pair], g: &[Field], n: usize, a: Vec<Vec<f64>>) -> Option<Vec<BucklingMode>> {
     let mut modes = Vec::new();
     for (mu, c) in diagonalize(a).into_iter().take(n) {
         if mu <= 0. || !mu.is_finite() {
@@ -74,29 +77,35 @@ pub fn buckling(m: &Model, n: usize) -> Result<Vec<BucklingMode>, Error> {
         return Err(Error::NoCompression { name: name.clone() });
     }
     require(n > 0 && n <= 6 * m.nodes.len(), "invalid mode count")?;
-    let mut block = seeds(m, n);
+    let apply = |u: &Field| {
+        let mut p = vec![[0.; 6]; u.len()];
+        for (e, &a) in es.iter().zip(&axial) {
+            scatter(&mut p, e, e.initial(u, -a));
+        }
+        building::reduce(&f.map, &mut p);
+        for (row, node) in p.iter_mut().zip(&m.nodes) {
+            for (v, fixed) in row.iter_mut().zip(node.fixed) {
+                if fixed {
+                    *v = 0.;
+                }
+            }
+        }
+        p
+    };
+    let free = m.nodes.iter().flat_map(|v| v.fixed).filter(|v| !v).count();
+    if free >= 96 && n <= 8 {
+        if let Some(modes) = krylov(&f, seeds(m, n), n, apply) {
+            return Ok(modes);
+        }
+    }
+    let mut block = seeds(m, 2 * n + 6);
     for _ in 0..200 {
-        let q = basis(&f, block);
+        let mut q = Vec::new();
+        extend(&f, block, &mut q);
         require(q.len() >= n, "insufficient buckling modes")?;
-        block = q
-            .iter()
-            .map(|(u, _)| {
-                let mut p = vec![[0.; 6]; u.len()];
-                for (e, &a) in es.iter().zip(&axial) {
-                    scatter(&mut p, e, e.initial(u, -a));
-                }
-                building::reduce(&f.map, &mut p);
-                for (row, node) in p.iter_mut().zip(&m.nodes) {
-                    for (v, fixed) in row.iter_mut().zip(node.fixed) {
-                        if fixed {
-                            *v = 0.;
-                        }
-                    }
-                }
-                p
-            })
-            .collect();
-        if let Some(modes) = extract(&q, &block, n) {
+        block = q.iter().map(|(u, _)| apply(u)).collect();
+        let a = Projection::default().update(q.len(), |i, j| inner(&q[i].0, &block[j]));
+        if let Some(modes) = extract(&q, &block, n, a) {
             return Ok(modes);
         }
     }
@@ -106,9 +115,55 @@ pub fn buckling(m: &Model, n: usize) -> Result<Vec<BucklingMode>, Error> {
     })
 }
 
+fn krylov(
+    f: &Factor,
+    starts: Vec<Field>,
+    n: usize,
+    apply: impl Fn(&Field) -> Field,
+) -> Option<Vec<BucklingMode>> {
+    let mut q = Vec::new();
+    let mut g = Vec::new();
+    let mut projection: Vec<Vec<f64>> = Vec::new();
+    // A fresh chain for each requested mode can reveal repeated eigenvalues.
+    // Retain earlier chains and recheck all leading pairs at every extraction.
+    for (index, mut p) in starts.into_iter().enumerate() {
+        let first = q.len();
+        loop {
+            let old = q.len();
+            if old >= 128 {
+                return None;
+            }
+            extend(f, vec![p], &mut q);
+            if q.len() == old {
+                return None;
+            }
+            p = apply(&q[old].0);
+            let mut row = Vec::with_capacity(old + 1);
+            for ((v, _), prev) in q.iter().zip(&mut projection) {
+                let entry = inner(v, &p);
+                prev.push(entry);
+                row.push(entry);
+            }
+            row.push(inner(&q[old].0, &p));
+            projection.push(row);
+            g.push(p.clone());
+            if !(q.len() - first).is_multiple_of(8) {
+                continue;
+            }
+            if let Some(modes) = extract(&q, &g, n, projection.clone()) {
+                if index + 1 == n {
+                    return Some(modes);
+                }
+                break;
+            }
+        }
+    }
+    None
+}
+
 fn seeds(m: &Model, n: usize) -> Vec<Field> {
     let mut seed = 12345_u64;
-    (0..2 * n + 6)
+    (0..n)
         .map(|_| {
             m.nodes
                 .iter()

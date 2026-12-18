@@ -1,22 +1,22 @@
-// Block inverse iteration with two sweeps of modified Gram-Schmidt.
+// Block Krylov projection with two sweeps of modified Gram-Schmidt.
 // Diagonalize only the projected inverse by symmetric plane rotations.
 use crate::*;
 type Field = Vec<Six>;
 
 pub(crate) fn inner(x: &[Six], y: &[Six]) -> f64 {
-    x.iter()
-        .flatten()
-        .zip(y.iter().flatten())
+    x.as_flattened()
+        .iter()
+        .zip(y.as_flattened())
         .map(|(a, b)| a * b)
         .sum()
 }
 pub(crate) fn add(x: &mut [Six], a: f64, y: &[Six]) {
-    for (v, w) in x.iter_mut().flatten().zip(y.iter().flatten()) {
+    for (v, w) in x.as_flattened_mut().iter_mut().zip(y.as_flattened()) {
         *v += a * w;
     }
 }
 pub(crate) fn scale(x: &mut [Six], a: f64) {
-    for v in x.iter_mut().flatten() {
+    for v in x.as_flattened_mut() {
         *v *= a;
     }
 }
@@ -25,12 +25,11 @@ struct Pair {
     mq: Field,
 }
 
-fn orthogonal(m: &Model, es: &[Element], block: Vec<Field>) -> Vec<Pair> {
-    let mut basis: Vec<Pair> = Vec::new();
+fn extend(m: &Model, es: &[Element], block: Vec<Field>, basis: &mut Vec<Pair>) {
     for mut q in block {
         let initial = inner(&q, &mass::apply(m, es, &q));
         for _ in 0..2 {
-            for v in &basis {
+            for v in basis.iter() {
                 let a = inner(&q, &v.mq);
                 add(&mut q, -a, &v.q);
             }
@@ -44,7 +43,6 @@ fn orthogonal(m: &Model, es: &[Element], block: Vec<Field>) -> Vec<Pair> {
             basis.push(Pair { q, mq });
         }
     }
-    basis
 }
 fn rotate(x: &mut f64, y: &mut f64, c: f64, s: f64) {
     (*x, *y) = (c * *x - s * *y, s * *x + c * *y);
@@ -90,11 +88,27 @@ pub(crate) fn diagonalize(mut a: Vec<Vec<f64>>) -> Vec<(f64, Vec<f64>)> {
     eig.sort_by(|a, b| b.0.total_cmp(&a.0));
     eig
 }
-fn extract(basis: &[Pair], z: &[Field], n: usize) -> Option<Vec<Mode>> {
-    let a = basis
-        .iter()
-        .map(|v| z.iter().map(|w| inner(&v.mq, w)).collect())
-        .collect();
+// Reuse the projected leading block. Preserve both triangles for plane rotations.
+#[derive(Default)]
+pub(crate) struct Projection(Vec<Vec<f64>>);
+
+impl Projection {
+    pub(crate) fn update(
+        &mut self,
+        size: usize,
+        entry: impl Fn(usize, usize) -> f64,
+    ) -> Vec<Vec<f64>> {
+        let old = self.0.len();
+        self.0.resize_with(size, Vec::new);
+        for (i, row) in self.0.iter_mut().enumerate() {
+            let start = if i < old { old } else { 0 };
+            row.extend((start..size).map(|j| entry(i, j)));
+        }
+        self.0.clone()
+    }
+}
+
+fn extract(basis: &[Pair], z: &[Field], n: usize, a: Vec<Vec<f64>>) -> Option<Vec<Mode>> {
     let mut modes = Vec::new();
     for (mu, coeff) in diagonalize(a).into_iter().take(n) {
         let mut shape = vec![[0.; 6]; z[0].len()];
@@ -133,14 +147,67 @@ fn extract(basis: &[Pair], z: &[Field], n: usize) -> Option<Vec<Mode>> {
 
 pub fn modal(m: &Model, n: usize) -> Result<Vec<Mode>, Error> {
     let mesh = Mesh::new(m)?;
-    modes(&mesh.model, n)
+    let m = &mesh.model;
+    let (es, factor) = assemble(m, &vec![0.; m.members.len()])?;
+    modes(m, n, &es, &factor)
 }
-pub(crate) fn modes(m: &Model, n: usize) -> Result<Vec<Mode>, Error> {
+pub(crate) fn modes(
+    m: &Model,
+    n: usize,
+    es: &[Element],
+    factor: &Factor,
+) -> Result<Vec<Mode>, Error> {
     let free = m.nodes.iter().flat_map(|v| v.fixed).filter(|f| !*f).count();
     require(n > 0 && n <= free, "invalid mode count")?;
-    let (es, factor) = assemble(m, &vec![0.; m.members.len()])?;
+    if free >= 96 && n <= 8 {
+        if let Some(result) = krylov(m, es, factor, n) {
+            return Ok(result);
+        }
+    }
+    let mut block = seeds(m, factor, free.min(2 * n + 6));
+    for _ in 0..150 {
+        let mut basis = Vec::new();
+        extend(m, es, block, &mut basis);
+        require(basis.len() >= n, "insufficient independent mass")?;
+        block = basis.iter().map(|v| factor.solve(&v.mq)).collect();
+        let a = Projection::default().update(basis.len(), |i, j| inner(&basis[i].mq, &block[j]));
+        if let Some(modes) = extract(&basis, &block, n, a) {
+            return Ok(modes);
+        }
+    }
+    Err(Error::NonConvergence {
+        name: "modal".into(),
+        iterations: 150,
+    })
+}
+
+fn krylov(m: &Model, es: &[Element], factor: &Factor, n: usize) -> Option<Vec<Mode>> {
+    let mut basis = Vec::new();
+    let mut z = Vec::new();
+    let mut projection = Projection::default();
+    let mut block = seeds(m, factor, n);
+    while basis.len() + block.len() <= 48 {
+        let old = basis.len();
+        extend(m, es, block, &mut basis);
+        if basis.len() == old || basis.len() < n {
+            return None;
+        }
+        z.extend(basis[old..].iter().map(|v| factor.solve(&v.mq)));
+        let a = projection.update(basis.len(), |i, j| inner(&basis[i].mq, &z[j]));
+        block = z[old..].to_vec();
+        if basis.len() < 4 * n || (basis.len() / n) % 2 == 1 {
+            continue;
+        }
+        if let Some(modes) = extract(&basis, &z, n, a) {
+            return Some(modes);
+        }
+    }
+    None
+}
+
+fn seeds(m: &Model, factor: &Factor, count: usize) -> Vec<Field> {
     let mut seed = 17429_u64;
-    let mut block: Vec<Field> = (0..free.min(2 * n + 6))
+    let mut block: Vec<Field> = (0..count)
         .map(|_| {
             m.nodes
                 .iter()
@@ -160,16 +227,5 @@ pub(crate) fn modes(m: &Model, n: usize) -> Result<Vec<Mode>, Error> {
     for q in &mut block {
         building::expand(&factor.map, q);
     }
-    for _ in 0..150 {
-        let basis = orthogonal(m, &es, block);
-        require(basis.len() >= n, "insufficient independent mass")?;
-        block = basis.iter().map(|v| factor.solve(&v.mq)).collect();
-        if let Some(modes) = extract(&basis, &block, n) {
-            return Ok(modes);
-        }
-    }
-    Err(Error::NonConvergence {
-        name: "modal".into(),
-        iterations: 150,
-    })
+    block
 }
