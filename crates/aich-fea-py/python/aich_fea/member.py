@@ -19,7 +19,7 @@ class Member:
         self.parts = []
         self.active = {}
         self.PtLoads = []
-        self.rotation = rotation
+        self.roll_degrees = rotation
         self.i_node, self.j_node = ends
         self.DistLoads, self.moments = [], []
         a, b = ends
@@ -116,7 +116,8 @@ class Member:
         ids = self.data["nodes"]
         forces = np.array(ends).flatten()
         correction = np.zeros(2)
-        if first is not None and forces.any() and "axial_spring" not in self.data:
+        if (first is not None and forces.any() and "axial_spring" not in self.data
+                and not any(self.Releases)):
             t = np.kron(np.eye(4), self.axes())
             d = t @ u[ids].flatten()
             initial = t @ first[ids].flatten()
@@ -149,7 +150,20 @@ class Member:
                 v = dict(q, start=lo-x, end=min(hi-x, p.L()), force=(force+slope*(lo-start)).tolist(),
                          end_force=(force+slope*(hi-start)).tolist())
                 p.loads.append((case, v))
+        p.name = self.name+chr(len(self.parts)+97)
+        p.model = self.model
+        p.refresh()
         self.parts.append((x, p))
+
+    @property
+    def sub_members(self):
+        return {self.name+chr(i+97): m for i, (_, m) in enumerate(self.parts or [(0., self)])}
+
+    def find_member(self, x):
+        if not 0 <= x <= self.L():
+            raise ValueError("outside member")
+        start, part = next((s, m) for s, m in reversed(self.parts or [(0., self)]) if x >= s)
+        return part, x-start
 
     def diagram(self, name):
         if isinstance(name, list):

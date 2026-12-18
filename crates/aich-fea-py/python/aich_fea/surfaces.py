@@ -19,6 +19,17 @@ class Surface:
             h = dist(nodes[0].xyz, nodes[3].xyz)
             self.points = [(w/2, h/2), (0, 0), (w, 0), (w, h), (0, h)]
 
+    @property
+    def ID(self):
+        return self.index
+
+    def D(self, combo_name="Combo 1"):
+        nodes = (self.i_node, self.j_node, self.m_node, self.n_node)
+        return np.array([[getattr(n, key)[combo_name]] for n in nodes for key in "DX DY DZ RX RY RZ".split()])
+
+    def d(self, combo_name="Combo 1"):
+        return self.T() @ self.D(combo_name)
+
     def width(self):
         return self.i_node.distance(self.j_node)
 
@@ -44,6 +55,23 @@ class Surface:
             return np.asarray(rows[0])
         weights = [(1-r)*(1-s), (1+r)*(1-s), (1+r)*(1+s), (1-r)*(1+s)]
         return np.array(weights) @ np.asarray(rows[1:])/4
+
+    def edge_actions(self, combo, vertical, upper, centre, xy):
+        # Integrate membrane virtual work for translation and rotation of one edge.
+        a, b = xy(self.i_node)[1-vertical], xy(self.m_node)[1-vertical]
+        h = self.height() if vertical else self.width()
+        sign = 1 if upper else -1
+        direction = 1 if vertical else -1
+        total = np.zeros(3)
+        for r in (-1/np.sqrt(3), 1/np.sqrt(3)):
+            for s in (-1/np.sqrt(3), 1/np.sqrt(3)):
+                values = self._sample(r, s, combo) if vertical else self._sample(s, r, combo)
+                stress = values[vertical]
+                shear = values[2]
+                lever = (a+b+r*(b-a))/2-centre
+                moment = stress*lever+shear*h*(s+sign)/2
+                total += np.array([-stress, -direction*moment, direction*shear])*(b-a)/4
+        return total
 
     def _tensor(self, v, local):
         if local:
@@ -98,6 +126,10 @@ class Surfaces:
         item = Surface(nodes, t, self.materials[material], kx, ky, plate)
         name = self._insert(self.plates if plate else self.quads, name, item, "R" if plate else "Q")
         item.name = name
+        item.model, item.t, item.kx_mod, item.ky_mod = self, t, kx, ky
+        item.nu, item.E = item.material["nu"], item.material["e"]
+        item.type = "Rect" if plate else "Quad"
+        item.pressures = []
         item.index = len(self._surfaces)
         self._surfaces.append(item)
         return name
@@ -112,6 +144,7 @@ class Surfaces:
         p = [pressure]*4 if np.isscalar(pressure) else list(pressure)
         if len(p) != 4:
             raise ValueError("expected four corner pressures")
+        item.pressures.append((pressure, case))
         self._case(case).setdefault("pressures", []).append((item.index, p))
 
     def add_quad_surface_pressure(self, quad_name, pressure, case="Case 1"):
@@ -172,10 +205,18 @@ class Rectangle(MeshResults):
         self.xs, self.ys = list(xs or []), list(ys or [])
         self.nodes, self.elements, self.openings = {}, {}, {}
         self.generated = False
+        self.element_type, self.plane = kind, plane
+        self.width, self.height = w, h
+        self.x_control, self.y_control = self.xs, self.ys
+        self.thickness, self.material_name, self.kx_mod, self.ky_mod = args
+        self.start_node, self.start_element = node, element
         self.plates = kind == "Rect"
         self.node_names = names(model.nodes, node, "N")
         self.items = model.plates if self.plates else model.quads
         self.element_names = names(self.items, element, "R" if self.plates else "Q")
+
+    def node_local_coords(self, node):
+        return tuple(node.xyz[i]-self.origin[i] for i in self.axes)
 
     def add_rect_opening(self, name, x_left, y_bott, width, height):
         self.needs_update = self.generated

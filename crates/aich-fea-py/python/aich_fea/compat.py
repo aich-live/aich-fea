@@ -108,6 +108,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         member = Member(len(self.members), ends, self.materials[material_name],
                         self.sections[section_name], rotation)
         member.data.update(tension_only=tension_only, compression_only=comp_only, shear_areas=shear_areas)
+        member.refresh()
         member.model = self
         member.name = self._insert(self.members, name, member, "M")
         return member.name
@@ -218,6 +219,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
             return
         if log:
             print("Analyzing", ", ".join(c["name"] for c in data["cases"]))
+        self._free_mesh(data, stability)
         self._moments(data)
         parts = [p for m in self.members.values() for _, p in (m.parts or [(0., m)])]
         if len(parts) != len(self.members):

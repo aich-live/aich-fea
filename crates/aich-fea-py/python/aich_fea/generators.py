@@ -4,6 +4,7 @@ Retain explicit element names and query ranges after generation.
 from math import isclose
 
 from . import mesh
+from .editing import WallSections
 from .surfaces import MeshResults, names
 
 
@@ -21,12 +22,17 @@ class Generated(MeshResults):
         self.spec = dict(size=size, thickness=thickness, material=0, shape=shape, origin=origin,
                          axis="XYZ".index(axis), kx_mod=kx, ky_mod=ky, plate=kind == "Rect")
         self.shape, self.model, self.material = shape, model, material
+        self.axis, self.origin, self.mesh_size = axis, origin, size
+        self.element_type, self.thickness, self.material_name = kind, thickness, material
+        self.kx_mod, self.ky_mod = kx, ky
+        self.start_node, self.start_element = node, element
         self.node_names = names(model.nodes, node, "N")
         self.items = model.plates if kind == "Rect" else model.quads
         self.element_names = names(self.items, element, "R" if kind == "Rect" else "Q")
         self.nodes, self.elements, self.results, self.stories = {}, {}, {}, {}
         self.generated = False
         self.loads, self.story_loads = [], []
+        self.regions, self.flanges = [], []
 
     def _pending(self):
         if self.generated:
@@ -79,7 +85,7 @@ class Generated(MeshResults):
             m.meshes[self.name] = self
 
 
-class Wall(Generated):
+class Wall(WallSections, Generated):
     def add_opening(self, name, x_start, y_start, width, height, tie=None):
         if tie is not None:
             raise NotImplementedError("opening tie")
@@ -118,6 +124,7 @@ class Wall(Generated):
         if self.generated and not self.needs_update:
             return
         super().generate()
+        self._sections()
         for args in self.story_loads:
             self._story_load(*args)
 
@@ -145,6 +152,9 @@ class Wall(Generated):
 
 
 class Mat(Generated):
+    def add_rect_opening(self, name, X_min, Z_min, X_max, Z_max):
+        super().add_rect_opening(name, X_min, Z_min, X_max-X_min, Z_max-Z_min)
+
     def add_mat_pt_load(self, XZ_coord, direction, magnitude, case="Case 1"):
         self._pending()
         values = [0.]*6
@@ -166,6 +176,38 @@ class Mat(Generated):
         raise ValueError("outside mat")
 
 
+class Frustum(Generated):
+    def generate(self):
+        if self.generated:
+            return
+        from math import ceil, cos, pi, sin
+        axis = self.spec["axis"]
+        radius, h = self.shape["radius"], self.shape["height"]
+        count = max(4, ceil(2*pi*radius/self.spec["size"]))
+        rows = ceil(h/self.spec["size"])
+        for j in range(rows+1):
+            y = h*(j/rows-1)
+            r = radius*(self.ratio+(1-self.ratio)*j/rows)
+            row = []
+            for i in range(count):
+                angle = 2*pi*i/count
+                xyz = list(self.spec["origin"])
+                xyz[axis] += y
+                xyz[(axis+1)%3] += r*cos(angle)
+                xyz[(axis+2)%3] += r*sin(angle)
+                key = self.model.add_node(next(self.node_names), *xyz)
+                self.nodes[key] = self.model.nodes[key]
+                row.append(key)
+            if j:
+                for i in range(count):
+                    key = self.model.add_quad(next(self.element_names), prev[i-1], prev[i], row[i],
+                                              row[i-1], self.spec["thickness"], self.material,
+                                              self.spec["kx_mod"], self.spec["ky_mod"])
+                    self.elements[key] = self.items[key]
+            prev = row
+        self.generated = True
+
+
 class Generators:
     def add_annulus_mesh(self, name, mesh_size, outer_radius, inner_radius, thickness, material_name,
                          kx_mod=1., ky_mod=1., origin=(0, 0, 0), axis="Y", start_node=None,
@@ -173,6 +215,17 @@ class Generators:
         shape = dict(kind="annulus", inner=inner_radius, outer=outer_radius)
         item = Generated(self, mesh_size, thickness, material_name, shape, origin, axis,
                          kx_mod, ky_mod, start_node, start_element)
+        return self._insert(self.meshes, name, item, "Mesh")
+
+    def add_frustrum_mesh(self, name, mesh_size, large_radius, small_radius, height, thickness,
+                          material_name, kx_mod=1., ky_mod=1., origin=(0, 0, 0), axis="Y",
+                          start_node=None, start_element=None):
+        if not 0 < small_radius < large_radius or height <= 0:
+            raise ValueError("invalid radii or height")
+        shape = dict(kind="cylinder", radius=large_radius, height=height)
+        item = Frustum(self, mesh_size, thickness, material_name, shape, origin, axis,
+                       kx_mod, ky_mod, start_node, start_element)
+        item.ratio = small_radius/large_radius
         return self._insert(self.meshes, name, item, "Mesh")
 
     def add_cylinder_mesh(self, name, mesh_size, radius, height, thickness, material_name,
@@ -194,6 +247,7 @@ class Generators:
         shape = dict(kind="wall", width=length, height=height, levels=[])
         axis = {"XY": "Z", "YZ": "X"}[plane]
         item = Wall(self, mesh_size, thickness, material_name, shape, origin, axis, ky=ky_mod)
+        item.L, item.H, item.plane = length, height, plane
         item.name = self._insert(self.shear_walls, name, item, "Wall")
         return item.name
 
@@ -204,4 +258,6 @@ class Generators:
                      controls=[x_control or [], y_control or []], compression_only=compression_only,
                      stabilize=stabilize)
         item = Mat(self, mesh_size, thickness, material_name, shape, origin, "Y")
-        return self._insert(self.mats, name, item, "Mat")
+        item.name = self._insert(self.mats, name, item, "Mat")
+        item.ks = ks
+        return item.name

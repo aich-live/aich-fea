@@ -29,13 +29,27 @@ class Elastic:
         key = self._insert(self.members, name, member, "K")
         member.name, member.ks, member.model = key, ks, self
         member.tension_only, member.comp_only = tension_only, comp_only
-        member.active = {}
+        member.load_combos = self.combos
         self.springs[key] = member
         return key
 
     def analyze(self, log=False, check_stability=True, check_statics=False, max_iter=30,
                 sparse=True, combo_tags=None):
         self._static(False, max_iter, True, combo_tags, log, check_statics, check_stability)
+
+    def _free_mesh(self, data, stability):
+        # Fix the arbitrary rigid motion of an unloaded free surface at one vertex.
+        if data["members"] or not data["shells"] or self.diaphragms:
+            return
+        if any(c[key] for c in data["cases"] for key in ("nodal", "enforced", "pressures")):
+            return
+        if any(any(n["fixed"]) or any(n["springs"]) for n in data["nodes"]):
+            return
+        import warnings
+        if stability:
+            warnings.warn("Unrestrained surface. Zero-load displacements relative to first node.",
+                          RuntimeWarning, stacklevel=3)
+        data["nodes"][0]["fixed"] = [True]*6
 
     def _moments(self, data):
         from types import SimpleNamespace
@@ -80,7 +94,7 @@ class Elastic:
             for case, q in m.loads:
                 factor = factors.get(case, 0.)/gravity
                 if id(q) in m.weights:
-                    density += abs(factor)*m.material["density"]
+                    density += abs(factor*q["force"][axis])/m.section["a"]
                     continue
                 a, b = q["start"], q.get("end", q["start"])
                 for x, force in ((a, q["force"]), (b, q.get("end_force", q["force"]))):
@@ -89,7 +103,7 @@ class Elastic:
                     r = (x if a == b else (a+b+x)/3)/m.L()
                     masses[m.i_node.ID] += load*(1-r)
                     masses[m.j_node.ID] += load*r
-            data["materials"].append(dict(m.material, density=density))
+            data["materials"].append(dict(m.material, nu=0., density=density))
         for n, mass in zip(data["nodes"], masses):
             n["mass"] = [abs(mass)]*3 + [0.]*3
         for s in self._surfaces:
@@ -172,6 +186,11 @@ class Elastic:
         total[3:] += np.cross(points, reactions[:, :3]).sum(axis=0)
         print("Statics check", name, "FX FY FZ MX MY MZ")
         print("Applied", applied, "Reactions", total)
+
+    def D(self, combo_name="Combo 1"):
+        import numpy as np
+        return np.array([[getattr(n, key)[combo_name]] for n in self.nodes.values()
+                         for key in "DX DY DZ RX RY RZ".split()])
 
     def Ke(self, combo_name="Combo 1", log=False, check_stability=True, sparse=True):
         import numpy as np
