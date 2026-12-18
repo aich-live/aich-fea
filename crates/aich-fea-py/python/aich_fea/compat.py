@@ -184,6 +184,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
             s.results.clear()
         for m in self.members.values():
             m.results.clear()
+            m.end_forces.clear()
             m.refresh()
         for n in self.nodes.values():
             for key in DOF + REACTIONS:

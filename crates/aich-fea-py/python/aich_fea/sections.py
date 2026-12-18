@@ -146,3 +146,19 @@ class Diagram:
         if key.startswith("d"):
             return op(self.at(key, self.length*i/99) for i in range(100))
         return op(s.value(key, x, op is max) for s in self.segments for x in s.candidates(key))
+
+
+def geometric(member, d):
+    length = member.length
+    g = np.zeros(12)
+    polar = (member.section["iy"] + member.section["iz"])/member.section["a"]
+    g[0] = d[0]-d[6]
+    g[3] = polar*(d[3]-d[9])
+    for i, h in [(1, length), (2, -length)]:
+        j = 6-i
+        v = d[i]-d[i+6]
+        g[i] = 1.2*v + h*(d[j]+d[j+6])/10
+        for p, q in [(j, j+6), (j+6, j)]:
+            g[p] = h*v/10 + h*h*(4*d[p]-d[q])/30
+    g[6:10] = -g[:4]
+    return g * member.ea/length**2

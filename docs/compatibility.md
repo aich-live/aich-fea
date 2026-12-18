@@ -107,17 +107,17 @@ model domain. It does not guarantee agreement on every input.
 | Supported | `rel_deflection_array`, `DistLoads`, `ID` |  |
 | Supported | `PtLoads`, `Releases`, `comp_only` |  |
 | Supported | `i_node`, `j_node`, `model` |  |
-| Supported | `name`, `tension_only` |  |
+| Supported | `name`, `tension_only`, `rotation` |  |
+| Supported | `ke`, `f` | `f` raises on a split physical member; use its sub-members. |
 | Differs | `max_deflection`, `min_deflection` | 100 stations per span. |
 | Differs | `active` | Subspan activation recovered separately. |
 | Differs | `material`, `section` | Mapping-backed properties. |
-| Differs | `rotation` | Section rotation query. Roll stored as roll_degrees. |
 | Out of scope | `plot_shear`, `plot_moment`, `plot_torque` |  |
 | Out of scope | `plot_axial`, `plot_deflection`, `plot_rel_deflection` |  |
-| Unsupported | `ke`, `kg`, `km` |  |
+| Unsupported | `kg`, `km` |  |
 | Unsupported | `consistent_m`, `lumped_m`, `m` |  |
 | Unsupported | `M`, `lamb`, `fer` |  |
-| Unsupported | `f`, `Kg`, `Km` |  |
+| Unsupported | `Kg`, `Km` |  |
 | Unsupported | `F`, `FER`, `SegmentsX` |  |
 | Unsupported | `SegmentsY`, `SegmentsZ`, `df_nonlin` |  |
 | Unsupported | `f_nonlin`, `i_reversal`, `j_reversal` |  |

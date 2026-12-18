@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from .sections import Diagram
+from .sections import Diagram, geometric
 
 
 class Member:
@@ -16,6 +16,7 @@ class Member:
         self.loads = []
         self.weights = []
         self.results = {}
+        self.end_forces = {}
         self.parts = []
         self.active = {}
         self.PtLoads = []
@@ -42,6 +43,15 @@ class Member:
     @property
     def ID(self):
         return self.index
+
+    @property
+    def rotation(self):
+        return self.roll_degrees
+
+    @rotation.setter
+    def rotation(self, degrees):
+        self.roll_degrees = degrees
+        self.data["roll"] = math.radians(degrees)
 
     @property
     def Releases(self):
@@ -77,14 +87,16 @@ class Member:
         return np.array([x, c*y+s*z, c*z-s*y])
 
     def Ke(self):
+        return self.T().T @ self.ke() @ self.T()
+
+    def ke(self):
         length = self.length
         k = np.zeros((12, 12))
         for i, value in [(0, self.ea), (3, self.material["g"]*self.section["j"])]:
             k[np.ix_([i, i+6], [i, i+6])] = value/length * np.array([[1, -1], [-1, 1]])
         if "axial_spring" in self.data:
             k[3, 3] = k[9, 9] = k[3, 9] = k[9, 3] = 0.
-            transform = np.kron(np.eye(4), self.axes())
-            return transform.T @ k @ transform
+            return k
         for i, h, ei in [(1, length, self.ei[0]), (2, -length, self.ei[1])]:
             areas = self.data.get("shear_areas")
             phi = 12*ei/(self.material["g"]*areas[i-1]*length**2) if areas else 0.
@@ -94,23 +106,7 @@ class Member:
                 [-12, -6*h, 12, -6*h], [6*h, (2-phi)*h*h, -6*h, (4+phi)*h*h]])
         for i in np.flatnonzero(self.data["releases"]):
             k -= np.outer(k[i], k[i])/k[i, i]
-        transform = np.kron(np.eye(4), self.axes())
-        return transform.T @ k @ transform
-
-    def geometric(self, d):
-        length = self.length
-        g = np.zeros(12)
-        polar = (self.section["iy"] + self.section["iz"])/self.section["a"]
-        g[0] = d[0]-d[6]
-        g[3] = polar*(d[3]-d[9])
-        for i, h in [(1, length), (2, -length)]:
-            j = 6-i
-            v = d[i]-d[i+6]
-            g[i] = 1.2*v + h*(d[j]+d[j+6])/10
-            for p, q in [(j, j+6), (j+6, j)]:
-                g[p] = h*v/10 + h*h*(4*d[p]-d[q])/30
-        g[6:10] = -g[:4]
-        return g * self.ea/length**2
+        return k
 
     def store(self, name, factors, u, ends, first, reactions):
         ids = self.data["nodes"]
@@ -121,13 +117,14 @@ class Member:
             t = np.kron(np.eye(4), self.axes())
             d = t @ u[ids].flatten()
             initial = t @ first[ids].flatten()
-            g = self.geometric(d)
+            g = geometric(self, d)
             change = g*((d[6]-d[0]) - (initial[6]-initial[0]))
             reactions[ids] += (t.T @ change).reshape(2, 6)
             forces += change
             kg = g*(d[6]-d[0])
             correction = (kg[[5,4]] - kg[[11,10]]/2)*[1,-1]*self.length/(3*self.ei)
         self.results[name] = (factors, u[ids], forces, first is not None, correction)
+        self.end_forces[name] = forces.copy()
 
     def split(self, a, b, x, y):
         p = Member(self.index, [a, b], self.material, self.section, math.degrees(self.data["roll"]))
@@ -182,6 +179,11 @@ class Member:
     def T(self):
         return np.kron(np.eye(4), self.axes())
 
+    def f(self, combo_name="Combo 1"):
+        if self.parts:
+            raise NotImplementedError("f on a split physical member: use sub_members")
+        return self.end_forces[combo_name].reshape(12, 1)
+
     def D(self, combo_name="Combo 1"):
         return np.array([[getattr(n, k)[combo_name]] for n in (self.i_node, self.j_node)
                          for k in "DX DY DZ RX RY RZ".split()])
@@ -226,7 +228,6 @@ class Member:
     def shear(self, Direction, x, combo_name="Combo 1"):
         return self.diagram(combo_name).at(Direction, x)
 
-    rotation = shear
     moment = shear
     deflection = shear
 

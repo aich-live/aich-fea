@@ -30,7 +30,7 @@ def test_concentrated_couples(capsys):
     m = model.members["AB"]
     np.testing.assert_allclose(m.torque_array(3)[1], [-5., 0., 0.], atol=1e-10)
     np.testing.assert_allclose(m.rotation_array("rz", 3)[1], [0., .06, .06], atol=1e-10)
-    assert m.rotation("rx", 4.) == pytest.approx(.25)
+    assert m.rotation_array("rx", 1, x_array=[4.])[1][0] == pytest.approx(.25)
 
 
 @pytest.mark.parametrize("analysis", ["analyze", "analyze_linear", "analyze_PDelta"])
