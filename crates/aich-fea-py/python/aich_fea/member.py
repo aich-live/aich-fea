@@ -18,6 +18,8 @@ class Member:
         self.results = {}
         self.parts = []
         self.active = {}
+        self.PtLoads = []
+        self.rotation = rotation
         self.i_node, self.j_node = ends
         self.DistLoads, self.moments = [], []
         a, b = ends
@@ -37,8 +39,26 @@ class Member:
             raise AttributeError(name)
         raise NotImplementedError(name)
 
+    @property
+    def ID(self):
+        return self.index
+
+    @property
+    def Releases(self):
+        return self.data["releases"]
+
+    def refresh(self):
+        self.active.clear()
+        self.tension_only = self.data["tension_only"]
+        self.comp_only = self.data["compression_only"]
+        if "axial_spring" not in self.data:
+            self.ea = self.material["e"]*self.section["a"]
+            self.ei = self.material["e"]*np.array([self.section["iz"], self.section["iy"]])
+
     def is_active(self, u, ends, unilateral):
-        if not unilateral or np.any(ends):
+        if not unilateral or not (self.data["tension_only"] or self.data["compression_only"]):
+            return True
+        if np.any(ends):
             return True
         a, b = u[self.data["nodes"], :3]
         change = (b-a) @ self.delta
@@ -170,6 +190,10 @@ class Member:
         return np.vstack((xs, [d.at(Direction, x) for x in xs]))
 
     deflection_array = moment_array = rotation_array = shear_array
+
+    def rel_deflection_array(self, Direction, n_points, combo_name="Combo 1", x_array=None):
+        xs = np.linspace(0., self.L(), n_points) if x_array is None else np.asarray(x_array)
+        return np.vstack((xs, [self.rel_deflection(Direction, x, combo_name) for x in xs]))
 
     def axial_array(self, n_points, combo_name="Combo 1", x_array=None):
         return self.shear_array("Fx", n_points, combo_name, x_array)

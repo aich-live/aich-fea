@@ -41,6 +41,13 @@ class Segment:
 
     def value(self, key, x, upper=False):
         axis = "xyz".index(key[1])
+        if key[0].lower() == "r":
+            if axis == 0:
+                return self.twist - x*self.rate
+            i = 2-axis
+            rotation = x*(self.f[1:]/2 + x*(self.w[1:]/6 + x*self.g[1:]/24))
+            rotation -= self.m + self.p*(self.displacement(x)-self.origin[1:])
+            return (self.slope+x*rotation/self.ei)[i]*(1 if axis == 2 else -1)
         if key[0] == "F":
             return self.force(x)[axis]
         if key[0] == "d":
@@ -73,6 +80,10 @@ class Diagram:
         axes = member.axes()
         local = u.reshape(4, 3) @ axes.T
         self.segments = list(self.split(member, axes, factors, forces))
+        rate = self.torque/(member.material["g"]*member.section["j"])
+        for segment in self.segments:
+            segment.rate = rate
+            segment.twist = local[1, 0]-rate*segment.start
         slope = local[1, [2, 1]] * [1, -1] + correction
         if any(member.data["releases"]):
             end = self.integrate(local[0], slope, False)

@@ -22,6 +22,21 @@ class Node(SimpleNamespace):
         raise AttributeError(key)
 
 
+class Properties(dict):
+    def __getattr__(self, key):
+        try:
+            return self[{"rho": "density"}.get(key, key.lower())]
+        except KeyError as error:
+            raise AttributeError(key) from error
+
+    def __setattr__(self, key, value):
+        field = {"rho": "density"}.get(key, key.lower())
+        if field in self:
+            self[field] = value
+        else:
+            super().__setattr__(key, value)
+
+
 class Combo(dict):
     @property
     def factors(self):
@@ -41,11 +56,23 @@ class Editing:
     def load_cases(self):
         return sorted(self.cases)
 
+    def _insert(self, collection, name, item, prefix):
+        name = name or self.unique_name(collection, prefix)
+        if name in collection:
+            raise NameError(name)
+        self.solution = None
+        collection[name] = item
+        return name
+
     def unique_name(self, dictionary, prefix):
         i = len(dictionary)+1
         while f"{prefix}{i}" in dictionary:
             i += 1
         return f"{prefix}{i}"
+
+    def orphaned_nodes(self):
+        used = {i for e in [*self._surfaces, *self.members.values()] for i in e.data["nodes"]}
+        return [n.name for n in self.nodes.values() if n.ID not in used]
 
     def delete_loads(self):
         self.cases.clear()
@@ -56,6 +83,7 @@ class Editing:
             m.weights.clear()
             m.DistLoads.clear()
             m.moments.clear()
+            m.PtLoads.clear()
         self.solution = None
 
     def delete_member(self, member_name):

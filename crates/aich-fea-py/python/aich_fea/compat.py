@@ -5,8 +5,7 @@ from bisect import bisect_left, bisect_right
 
 import numpy as np
 
-from . import modal
-from .editing import Combo, Editing, Node
+from .editing import Combo, Editing, Node, Properties
 from .elastic import Elastic
 from .generators import Generators
 from .surfaces import Surfaces
@@ -81,14 +80,6 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
             raise AttributeError(name)
         raise NotImplementedError(name)
 
-    def _insert(self, collection, name, item, prefix):
-        if not name:
-            name = self.unique_name(collection, prefix)
-        if name in collection:
-            raise NameError(name)
-        collection[name] = item
-        return name
-
     def add_node(self, name, X, Y, Z):
         node = Node(name=name, X=X, Y=Y, Z=Z, ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6,
                                springs=[0.]*6, support_sign=[0]*6)
@@ -102,12 +93,12 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         return node.name
 
     def add_material(self, name, E, G, nu, rho, fy=None):
-        material = Combo(e=E, g=G, nu=nu, density=rho)
-        material.fy, material.E, material.G, material.rho = fy, E, G, rho
+        material = Properties(e=E, g=G, nu=nu, density=rho)
+        material.fy = fy
         return self._insert(self.materials, name, material, "M")
 
     def add_section(self, name, A, Iy, Iz, J):
-        return self._insert(self.sections, name, dict(a=A, iy=Iy, iz=Iz, j=J), "S")
+        return self._insert(self.sections, name, Properties(a=A, iy=Iy, iz=Iz, j=J), "S")
 
     def add_member(self, name, i_node, j_node, material_name, section_name, rotation=0.,
                    tension_only=False, comp_only=False, shear_areas=None):
@@ -155,6 +146,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         self._case(case)["loads"].append(load)
 
     def add_member_pt_load(self, member_name, direction, P, x, case="Case 1"):
+        self.members[member_name].PtLoads.append((direction, P, x, case))
         if direction in ("Mx", "My", "Mz", "MX", "MY", "MZ"):
             m = self.members[member_name]
             moment = np.array(vector("F"+direction[1], P))
@@ -191,6 +183,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
             s.results.clear()
         for m in self.members.values():
             m.results.clear()
+            m.refresh()
         for n in self.nodes.values():
             for key in DOF + REACTIONS:
                 getattr(n, key).clear()
@@ -292,7 +285,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         data = self._mass_model(mass_combo_name, mass_direction, gravity)
         if log:
             print("Modal analysis", mass_combo_name)
-        modes = modal(data, num_modes)
+        modes = self._modes(data, num_modes, check_stability)
         self.frequencies = np.array([mode["frequency"] for mode in modes])
         for i, mode in enumerate(modes, 1):
             self._store(f"Mode {i}", mode["shape"], np.zeros_like(mode["shape"]))

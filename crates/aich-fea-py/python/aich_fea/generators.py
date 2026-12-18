@@ -4,10 +4,10 @@ Retain explicit element names and query ranges after generation.
 from math import isclose
 
 from . import mesh
-from .surfaces import names
+from .surfaces import MeshResults, names
 
 
-class Generated:
+class Generated(MeshResults):
     needs_update = False
 
     @property
@@ -75,6 +75,8 @@ class Generated:
         for case, c in zip(self.loads, data["cases"]):
             m._case(case)["nodal"].extend(c["nodal"])
         self.generated = True
+        if isinstance(self, Wall):
+            m.meshes[self.name] = self
 
 
 class Wall(Generated):
@@ -118,6 +120,17 @@ class Wall(Generated):
         super().generate()
         for args in self.story_loads:
             self._story_load(*args)
+
+    def stiffness(self, story_name):
+        level = self.stories[story_name]+self.spec["origin"][1]
+        dof = "DZ" if self.spec["axis"] == 0 else "DX"
+        nodes = [n for n in self.nodes.values() if isclose(n.Y, level)]
+        for combo, factors in self.model.combos.items():
+            force = sum(p*factors.get(c, 0.) for story, d, p, c in self.story_loads
+                        if story == story_name and d == "F"+dof[1])
+            if force and combo in getattr(nodes[0], dof):
+                return force*len(nodes)/sum(getattr(n, dof)[combo] for n in nodes)
+        raise ValueError("no solved story shear")
 
     def connect_floor(self, story_name, master):
         self.generate()
@@ -181,7 +194,8 @@ class Generators:
         shape = dict(kind="wall", width=length, height=height, levels=[])
         axis = {"XY": "Z", "YZ": "X"}[plane]
         item = Wall(self, mesh_size, thickness, material_name, shape, origin, axis, ky=ky_mod)
-        return self._insert(self.shear_walls, name, item, "Wall")
+        item.name = self._insert(self.shear_walls, name, item, "Wall")
+        return item.name
 
     def add_mat_foundation(self, name, mesh_size, length_X, length_Z, thickness, material_name,
                            ks, origin=(0, 0, 0), x_control=None, y_control=None, compression_only=True,

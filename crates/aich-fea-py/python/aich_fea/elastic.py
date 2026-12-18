@@ -17,7 +17,7 @@ class Elastic:
         node = self.nodes[node_name]
         index = "DX DY DZ RX RY RZ".split().index(dof)
         node.support_sign[index] = {None: 0, "+": 1, "-": -1}[direction]
-        node.springs[index] = stiffness
+        node.springs[index] = float(stiffness)
 
     def add_spring(self, name, i_node, j_node, ks, tension_only=False, comp_only=False):
         from .member import Member
@@ -96,17 +96,37 @@ class Elastic:
             data["materials"].append(dict(s.material, density=s.material["density"]/gravity))
         return data
 
+    def _modes(self, data, count, stability):
+        from . import modal
+        try:
+            return modal(data, count)
+        except ValueError as error:
+            if stability:
+                self._diagnose(error)
+            raise
+
     def _run(self, data, second, stability):
         from . import pdelta, solve
         try:
             first = solve(data)
             return (pdelta(data), iter(first)) if second else (first, None)
-        except ValueError:
+        except ValueError as error:
             if stability:
-                self._diagnose()
+                self._diagnose(error)
             raise
 
-    def _diagnose(self):
+    def _diagnose(self, error):
+        import json
+        try:
+            issue = json.loads(str(error)).get("Instability")
+        except (ValueError, AttributeError):
+            return
+        if not issue:
+            return
+        names = list(self.nodes)
+        if issue["node"] < len(names):
+            label = issue["dof"].upper().replace("U", "D")
+            print(f"Instability detected at node {names[issue['node']]} for {label}")
         import numpy as np
         diagonal = np.array([n.springs for n in self.nodes.values()], dtype=float)
         for m in self.members.values():
@@ -137,6 +157,17 @@ class Elastic:
                         force = m.axes().T @ force
                     applied[:3] += force
                     applied[3:] += np.cross(m.i_node.xyz+m.delta*r, force)
+        for index, values in c["pressures"]:
+            face = self._surfaces[index]
+            xyz = points[face.data["nodes"]]
+            for r in (-1/np.sqrt(3), 1/np.sqrt(3)):
+                for s in (-1/np.sqrt(3), 1/np.sqrt(3)):
+                    a, b = np.array([[-1, 1, 1, -1], [-1, -1, 1, 1]])
+                    n = (1+r*a)*(1+s*b)/4
+                    area = np.cross((a*(1+s*b)) @ xyz, (b*(1+r*a)) @ xyz)/16
+                    force = area*(n @ values)
+                    applied[:3] += force
+                    applied[3:] += np.cross(n @ xyz, force)
         total = reactions.sum(axis=0)
         total[3:] += np.cross(points, reactions[:, :3]).sum(axis=0)
         print("Statics check", name, "FX FY FZ MX MY MZ")

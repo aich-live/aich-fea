@@ -19,22 +19,77 @@ class Surface:
             h = dist(nodes[0].xyz, nodes[3].xyz)
             self.points = [(w/2, h/2), (0, 0), (w, 0), (w, h), (0, h)]
 
-    def _sample(self, x, y, local, combo):
-        if not local:
-            raise NotImplementedError("global surface components")
-        for point, row in zip(self.points, self.results[combo]):
-            if np.allclose(point, (x, y), rtol=1e-10, atol=1e-12):
-                return np.asarray(row).reshape(-1, 1)
-        raise ValueError("only centre and corners supported")
+    def width(self):
+        return self.i_node.distance(self.j_node)
+
+    def height(self):
+        return self.i_node.distance(self.n_node)
+
+    def axes(self):
+        x = np.subtract(self.j_node.xyz, self.i_node.xyz)/self.width()
+        z = np.cross(x, np.subtract(self.n_node.xyz, self.i_node.xyz))
+        z /= np.linalg.norm(z)
+        return np.array([x, np.cross(z, x), z])
+
+    def T(self):
+        return np.kron(np.eye(8), self.axes())
+
+    def _sample(self, r, s, combo):
+        rows = self.results[combo]
+        if self.data["plate"]:
+            r, s = 2*r/self.width()-1, 2*s/self.height()-1
+        if max(abs(r), abs(s)) > 1+1e-10:
+            raise ValueError("outside surface")
+        if r == s == 0:
+            return np.asarray(rows[0])
+        weights = [(1-r)*(1-s), (1+r)*(1-s), (1+r)*(1+s), (1-r)*(1+s)]
+        return np.array(weights) @ np.asarray(rows[1:])/4
+
+    def _tensor(self, v, local):
+        if local:
+            return v[:, None]
+        a, b, c = v
+        axes = self.axes()[:2]
+        tensor = axes.T @ [[a, c], [c, b]] @ axes
+        return tensor[[0, 1, 0], [0, 1, 1], None]
 
     def membrane(self, xi=0., eta=0., local=True, combo_name="Combo 1"):
-        return self._sample(xi, eta, local, combo_name)[:3] / self.data["thickness"]
+        values = self._sample(xi, eta, combo_name)[:3]/self.data["thickness"]
+        return self._tensor(values, local)
 
     def moment(self, xi=0., eta=0., local=True, combo_name="Combo 1"):
-        return self._sample(xi, eta, local, combo_name)[3:6]
+        return self._tensor(self._sample(xi, eta, combo_name)[3:6], local)
 
     def shear(self, xi=0., eta=0., local=True, combo_name="Combo 1"):
-        return self._sample(xi, eta, local, combo_name)[6:]
+        values = self._sample(xi, eta, combo_name)[6:]
+        return (values if local else self.axes()[:2].T @ values)[:, None]
+
+
+class MeshResults:
+    def _extreme(self, direction, tags, select):
+        index = ["Sx", "Sy", "Txy", "Mx", "My", "Mxy", "Qx", "Qy"].index(direction)
+        combos = [tags] if isinstance(tags, str) else [
+            k for k, c in self.model.combos.items() if set(tags).intersection(c.combo_tags or [])]
+        return select(row[index]/(e.data["thickness"] if index < 3 else 1.)
+                      for e in self.elements.values() for name in combos for row in e.results[name])
+
+    def max_shear(self, direction="Qx", combo_tags="Combo 1"):
+        return self._extreme(direction, combo_tags, max)
+
+    def min_shear(self, direction="Qx", combo_tags="Combo 1"):
+        return self._extreme(direction, combo_tags, min)
+
+    def max_moment(self, direction="Mx", combo_tags="Combo 1"):
+        return self._extreme(direction, combo_tags, max)
+
+    def min_moment(self, direction="Mx", combo_tags="Combo 1"):
+        return self._extreme(direction, combo_tags, min)
+
+    def max_membrane(self, direction="Sx", combo_tags="Combo 1"):
+        return self._extreme(direction, combo_tags, max)
+
+    def min_membrane(self, direction="Sx", combo_tags="Combo 1"):
+        return self._extreme(direction, combo_tags, min)
 
 
 class Surfaces:
@@ -92,7 +147,7 @@ def names(existing, start, prefix):
             yield name
 
 
-class Rectangle:
+class Rectangle(MeshResults):
     needs_update = False
 
     @property
