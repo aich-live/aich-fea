@@ -157,7 +157,7 @@ class Member:
     def sub_members(self):
         # A single span is still a separate part: editing it must not change the physical member.
         single = copy.copy(self)
-        single.data = dict(self.data)
+        single.data = dict(self.data, releases=list(self.data["releases"]))
         return {self.name+chr(i+97): m for i, (_, m) in enumerate(self.parts or [(0., single)])}
 
     def find_member(self, x):

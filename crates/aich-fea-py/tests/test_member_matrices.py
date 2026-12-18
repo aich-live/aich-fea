@@ -68,7 +68,9 @@ def test_part_edit_and_force_copy():
     m.add_node_load("B", "FY", -10.)
     m.analyze_linear()
     before = m.nodes["B"].DY["Combo 1"]
-    next(iter(m.members["M"].sub_members.values())).rotation = 30
+    part = next(iter(m.members["M"].sub_members.values()))
+    part.rotation = 30
+    part.Releases[5] = True
     v = m.members["M"].f()
     v *= 1000
     assert m.members["M"].f()[1, 0] == pytest.approx(10.)
