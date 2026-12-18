@@ -10,10 +10,10 @@ type Basis = [Three; 3];
 pub fn cross([a, b, c]: Three, [x, y, z]: Three) -> Three {
     [b * z - c * y, c * x - a * z, a * y - b * x]
 }
-fn dot(a: Three, b: Three) -> f64 {
+pub(crate) fn dot(a: Three, b: Three) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn unit(a: Three) -> Result<(Three, f64), Error> {
+pub(crate) fn unit(a: Three) -> Result<(Three, f64), Error> {
     let length = libm::sqrt(dot(a, a));
     require(length.is_finite() && length > 0., "invalid length or axis")?;
     Ok((a.map(|x| x / length), length))

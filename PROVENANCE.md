@@ -114,3 +114,21 @@ facts. No database files, table layouts or explanatory text are incorporated.
 - H uses JIS G 3192 H-section dimensions and section properties for the indicated
   nominal sizes. J is a thin plate estimate Σbt³/3 using the clear web height,
   neglecting fillets. It is approximate.
+
+## Flat four-node surfaces
+
+The MITC4 interpolation follows *A continuum mechanics based four-node shell element for
+general nonlinear analysis*, Engineering Computations 1 (1984), 77–88,
+[doi:10.1108/eb023562](https://doi.org/10.1108/eb023562). The implementation specializes
+the kinematics to a flat midsurface and infinitesimal rotations. Sample each covariant shear
+at the two parallel natural edge midpoints, interpolate across the element and apply the
+inverse Jacobian. The shear correction is 5/6. A 2×2 integration rule also integrates the
+plane-stress membrane, curvature and consistent inertia terms. The drilling penalty is
+0.0001 Gt times the difference between normal rotation and in-plane continuum spin in
+the generalized stress vector. Rigid spin therefore stores no energy.
+
+The uniformly loaded square coefficients in *Theory of Plates and Shells*, second edition,
+are 0.00406 for simple supports and 0.00126 for clamped edges, multiplying pressure times
+side length to the fourth power divided by flexural rigidity. Tests use the more precise
+0.004062 for simple supports and compare successive refinements independently of table rounding.
+Thin-plate coefficients exclude the finite transverse shear compliance in this formulation.

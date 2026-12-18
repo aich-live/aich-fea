@@ -72,6 +72,7 @@ pub fn prescribed(
     }
     if u.iter().flatten().any(|&v| v != 0.) {
         expand(&links(m)?, &mut u);
+        crate::shell::recover(m, &u, rhs, -1.)?;
         for e in es {
             let (_, f) = e.recover(&u, [0.; 12], [0.; 12]);
             scatter(rhs, e, f.map(|v| -v));

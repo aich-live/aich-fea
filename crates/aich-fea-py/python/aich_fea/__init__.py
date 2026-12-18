@@ -4,10 +4,10 @@ All arrays and indices follow the public JSON schema.
 import json
 
 from ._native import run
-from .model import Case, Combination, Iteration, Load, Material, Member, Model, Node, Section
+from .model import Case, Combination, Iteration, Load, Material, Member, Model, Node, Section, Shell
 
 __all__ = ["Case", "Combination", "Iteration", "Load", "Material", "Member", "Model", "Node",
-           "Section", "steel", "solve", "pdelta", "modal", "spectrum", "buckling"]
+           "Section", "Shell", "steel", "solve", "pdelta", "modal", "spectrum", "buckling"]
 
 
 def steel(name: str) -> dict:

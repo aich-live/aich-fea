@@ -12,6 +12,8 @@ pub struct Model {
     #[serde(deserialize_with = "crate::steel::sections")]
     pub sections: Vec<Section>,
     pub members: Vec<Member>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shells: Vec<Shell>,
     #[serde(default)]
     pub pdelta: Iteration,
     #[serde(default)]
@@ -97,6 +99,8 @@ pub struct Case {
     pub loads: Vec<Load>,
     #[serde(default)]
     pub gravity: Three,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pressures: Vec<(usize, [f64; 4])>,
     #[serde(default)]
     pub enforced: Vec<(usize, usize, f64)>,
 }
@@ -128,6 +132,8 @@ pub struct Solution {
     pub reactions: Vec<Six>,
     pub members: Vec<Response>,
     pub residual: Six,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shells: Vec<[[f64; 8]; 5]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -203,4 +209,21 @@ pub struct Spectrum {
     pub table: Vec<(f64, f64)>,
     pub directions: Vec<usize>,
     pub damping: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shell {
+    pub nodes: [usize; 4],
+    pub material: usize,
+    pub thickness: f64,
+    #[serde(default = "one")]
+    pub kx_mod: f64,
+    #[serde(default = "one")]
+    pub ky_mod: f64,
+    #[serde(default)]
+    pub plate: bool,
+}
+fn one() -> f64 {
+    1.
 }

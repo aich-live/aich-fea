@@ -10,6 +10,7 @@ mod loads;
 mod mass;
 mod modal;
 mod model;
+mod shell;
 mod sparse;
 mod steel;
 use element::*;
@@ -69,10 +70,12 @@ fn assemble(m: &Model, axial: &[f64]) -> Result<(Vec<Element>, Factor), Error> {
     })
     .into_iter()
     .collect::<Result<Vec<_>, _>>()?;
+    shell::validate_geometry(m)?;
     let mut factor = Factor::new(m, building::links(m)?);
     for e in &elements {
         e.assemble(&mut factor);
     }
+    shell::assemble(m, &mut factor)?;
     factor.factor()?;
     Ok((elements, factor))
 }
@@ -170,6 +173,7 @@ fn analyze(
     let mut rhs = vec![[0.; 6]; m.nodes.len()];
     let mut loads: Vec<Vec<Span>> = (0..elements.len()).map(|_| Vec::new()).collect();
     collect_loads(m, elements, terms, &mut rhs, &mut loads)?;
+    shell::loads(m, terms, &mut rhs)?;
     let mut balance: Vec<_> = rhs.iter().map(|v| v.map(|x| -x)).collect();
     let mut data = Vec::new();
     for (e, q) in elements.iter().zip(&loads) {
@@ -191,6 +195,7 @@ fn analyze(
     }
 
     let (members, axial) = recover(m, elements, &loads, &data, &displacements, &mut balance);
+    let shells = shell::recover(m, &displacements, &mut balance, 1.)?;
     let (reactions, residual) = equilibrium(m, &displacements, balance)?;
     Ok((
         Solution {
@@ -199,6 +204,7 @@ fn analyze(
             reactions,
             members,
             residual,
+            shells,
         },
         axial,
     ))

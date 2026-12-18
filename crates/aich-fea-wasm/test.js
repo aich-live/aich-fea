@@ -76,3 +76,12 @@ test('catalog, shear and unilateral axial link', () => {
   data.cases[0].nodal[0][1] = [1,2,2,0,0,0]
   assert.ok(solve(data)[0].members[1].ends.flat().every(x => x === 0))
 })
+
+test('surface pressure and centre resultants', () => {
+  const nodes = [[0,0,0],[1,0,0],[1,1,0],[0,1,0]].map(xyz => ({xyz, fixed:Array(6).fill(true)}))
+  const shells = [{nodes:[0,1,2,3], material:0, thickness:0.1, plate:true}]
+  const cases = [{name:'p', pressures:[[0,[1,1,1,1]]]}]
+  const [s] = solve({...model, members:[], nodes, shells, cases})
+  assert.equal(s.shells[0].length, 5)
+  assert.ok(Math.abs(s.reactions[0][2]+0.25) < 1e-12)
+})

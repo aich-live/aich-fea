@@ -8,6 +8,7 @@ import numpy as np
 
 from . import modal, pdelta, solve
 from .elastic import Elastic
+from .surfaces import Surfaces
 from .member import Member
 
 DOF = "DX DY DZ RX RY RZ".split()
@@ -55,8 +56,10 @@ def split_spans(nodes, members):
                 m.split(nodes[a_id], nodes[b_id], x, y)
 
 
-class FEModel3D(Elastic):
+class FEModel3D(Surfaces, Elastic):
     def __init__(self):
+        self.plates, self.quads, self.meshes = {}, {}, {}
+        self._surfaces = []
         self.nodes = {}
         self.members = {}
         self.springs = {}
@@ -82,11 +85,12 @@ class FEModel3D(Elastic):
         return name
 
     def add_node(self, name, X, Y, Z):
-        node = SimpleNamespace(ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6,
+        node = SimpleNamespace(name=name, X=X, Y=Y, Z=Z, ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6,
                                springs=[0.]*6, support_sign=[0]*6)
         for key in DOF + REACTIONS:
             setattr(node, key, {})
-        return self._insert(self.nodes, name, node, "N")
+        node.name = self._insert(self.nodes, name, node, "N")
+        return node.name
 
     def add_material(self, name, E, G, nu, rho, fy=None):
         return self._insert(self.materials, name, dict(e=E, g=G, nu=nu, density=rho), "M")
@@ -156,6 +160,10 @@ class FEModel3D(Elastic):
         self.combos[name] = factors.copy()
 
     def _model(self):
+        for mesh in self.meshes.values():
+            mesh.generate()
+        for s in self._surfaces:
+            s.results.clear()
         for m in self.members.values():
             m.results.clear()
         for n in self.nodes.values():
@@ -167,7 +175,9 @@ class FEModel3D(Elastic):
         split_spans(self.nodes.values(), members)
         return dict(nodes=[dict(xyz=n.xyz, fixed=n.fixed, springs=n.springs, support_sign=n.support_sign)
                            for n in self.nodes.values()],
-                    members=[m.data for m in members], materials=[m.material for m in members],
+                    members=[m.data for m in members],
+                    materials=[m.material for m in members + self._surfaces],
+                    shells=[dict(s.data, material=len(members)+i) for i, s in enumerate(self._surfaces)],
                     sections=[m.section for m in members])
 
     def analyze_linear(self, log=False, check_stability=True, check_statics=False,
@@ -210,12 +220,16 @@ class FEModel3D(Elastic):
             first = np.array(next(initial)["displacements"]) if second else None
             for member, r in zip(parts, result["members"]):
                 member.store(name, self.combos[name], u, r["ends"], first, reactions)
+            for item, samples in zip(self._surfaces, result.get("shells", [])):
+                item.results[name] = samples
             self._store(name, u, reactions)
 
     def _combine(self, name, factors):
-        nodal, loads, enforced = [], [], []
+        nodal, loads, enforced, pressures = [], [], [], []
         for case, k in factors.items():
             source = self._case(case)
+            for i, p in source.get("pressures", []):
+                pressures.append((i, [k*v for v in p]))
             for (i, d), v in source.get("enforced", {}).items():
                 enforced.append([i, d, k*v])
             for index, force in source["nodal"]:
@@ -226,7 +240,7 @@ class FEModel3D(Elastic):
                     if key in load:
                         scaled[key] = [k*v for v in load[key]]
                 loads.append(scaled)
-        return dict(name=name, nodal=nodal, loads=loads, enforced=enforced)
+        return dict(name=name, nodal=nodal, loads=loads, enforced=enforced, pressures=pressures)
 
     def _store(self, name, u, reactions):
         for node, row, forces in zip(self.nodes.values(), u, reactions):
@@ -253,6 +267,8 @@ class FEModel3D(Elastic):
             unsupported(modal_applied_loads=sorted(selected) != sorted(weights))
             density = m.material["density"] * sum(factors[c] for c in weights) / gravity
             data["materials"].append(dict(m.material, density=density))
+        for s in self._surfaces:
+            data["materials"].append(dict(s.material, density=s.material["density"]/gravity))
         modes = modal(data, num_modes)
         self.frequencies = np.array([mode["frequency"] for mode in modes])
         for i, mode in enumerate(modes, 1):

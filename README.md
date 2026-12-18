@@ -146,3 +146,35 @@ PyNiteFEA 3.2.0 and built WASM module. See [grid details and CLI timings](docs/b
 | 20 | 0.9190 | 0.1296 | 0.0794 |
 | 40 | 2.4712 | 0.1899 | 0.1322 |
 | 80 | 8.0417 | 0.4073 | 0.3477 |
+
+## Plates and shells
+
+Use the [surface example](docs/model-format.md#flat-shells-and-rectangular-plates) with the CLI,
+native dictionaries or WebAssembly. Linear and P-Δ analyses share the elastic shell stiffness.
+Only frame members contribute geometric stiffness in P-Δ. Surface stress stiffening and large
+rotations are outside this formulation.
+
+The named Python interface accepts `add_quad` and `add_plate` with a name, four node names,
+thickness, material name and optional `kx_mod` and `ky_mod`. For example, after defining material
+`M` on model `m`, create a perforated panel and apply a case load as follows.
+
+```python
+key = m.add_rectangle_mesh("panel", 0.5, 6, 4, 0.12, "M", plane="XY", element_type="Quad")
+mesh = m.meshes[key]
+mesh.add_rect_opening("opening", 2, 1, 1, 2)
+mesh.generate()
+for name in mesh.elements:
+    m.add_quad_surface_pressure(name, -2, case="live")
+```
+
+Set supports and combinations before solving. Mesh generation inserts control lines at opening
+boundaries. Use `Rect` for rectangles and `add_plate_surface_pressure` for their loads.
+Both pressure methods accept a scalar or four corner values. Mesh nodes are newly allocated.
+Connect frame members using those same node names. Local `moment`, `shear` and `membrane`
+methods sample the centre or corners using natural coordinates on quads and length coordinates
+on rectangles. The facade returns membrane stress, while `results[combo]` stores all five
+rows of force and moment resultants. Facade modal analysis uses surface density divided by gravity.
+
+Run `python tools/parity/surfaces.py` with the comparison environment to time the 100×100 plate
+and a 12×12 slab on columns. The rectangular comparison uses different bending interpolations,
+so displacement agreement depends on mesh size and thickness.

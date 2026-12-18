@@ -39,6 +39,7 @@ pub fn apply(m: &Model, es: &[Element], u: &[Six]) -> Vec<Six> {
         e.condense(&mut forces);
         scatter(&mut y, e, forces);
     }
+    shell::mass(m, u, &mut y);
     for floor in m.diaphragms.iter().filter(|f| f.lump) {
         let k = floor.normal;
         let a = floor.master;

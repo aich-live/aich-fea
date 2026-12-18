@@ -95,3 +95,29 @@ fn catalog_round_trip() {
     assert_eq!(named.stdout, invoke(m).stdout);
     assert!(!invoke_args(Value::from("missing"), &args).status.success());
 }
+
+#[test]
+fn documented_shell() {
+    let doc = include_str!("../../../docs/model-format.md");
+    let input = doc
+        .split("## Flat shells")
+        .nth(1)
+        .unwrap()
+        .split("```json")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    let out = invoke(serde_json::from_str(input).unwrap());
+    assert!(out.status.success());
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data[0]["shells"][0].as_array().unwrap().len(), 5);
+    let rz: f64 = data[0]["reactions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r[2].as_f64().unwrap())
+        .sum();
+    assert!((rz - 2.).abs() < 1e-9);
+}

@@ -1,0 +1,143 @@
+"""Named surface elements and rectangular grids.
+Samples follow the centre and then the four input nodes.
+"""
+from itertools import count
+from math import ceil, dist, isfinite
+
+import numpy as np
+
+
+class Surface:
+    def __init__(self, nodes, t, material, kx, ky, plate):
+        self.i_node, self.j_node, self.m_node, self.n_node = nodes
+        self.material = material
+        self.data = dict(nodes=[n.ID for n in nodes], thickness=t, kx_mod=kx, ky_mod=ky, plate=plate)
+        self.results = {}
+        self.points = [(0, 0), (-1, -1), (1, -1), (1, 1), (-1, 1)]
+        if plate:
+            w = dist(nodes[0].xyz, nodes[1].xyz)
+            h = dist(nodes[0].xyz, nodes[3].xyz)
+            self.points = [(w/2, h/2), (0, 0), (w, 0), (w, h), (0, h)]
+
+    def _sample(self, x, y, local, combo):
+        if not local:
+            raise NotImplementedError("global surface components")
+        for point, row in zip(self.points, self.results[combo]):
+            if np.allclose(point, (x, y), rtol=1e-10, atol=1e-12):
+                return np.asarray(row).reshape(-1, 1)
+        raise ValueError("only centre and corners supported")
+
+    def membrane(self, xi=0., eta=0., local=True, combo_name="Combo 1"):
+        return self._sample(xi, eta, local, combo_name)[:3] / self.data["thickness"]
+
+    def moment(self, xi=0., eta=0., local=True, combo_name="Combo 1"):
+        return self._sample(xi, eta, local, combo_name)[3:6]
+
+    def shear(self, xi=0., eta=0., local=True, combo_name="Combo 1"):
+        return self._sample(xi, eta, local, combo_name)[6:]
+
+
+class Surfaces:
+    def _surface(self, name, keys, t, material, kx, ky, plate):
+        nodes = [self.nodes[k] for k in keys]
+        item = Surface(nodes, t, self.materials[material], kx, ky, plate)
+        name = self._insert(self.plates if plate else self.quads, name, item, "R" if plate else "Q")
+        item.name = name
+        item.index = len(self._surfaces)
+        self._surfaces.append(item)
+        return name
+
+    def add_quad(self, name, i_node, j_node, m_node, n_node, t, material_name, kx_mod=1., ky_mod=1.):
+        return self._surface(name, (i_node, j_node, m_node, n_node), t, material_name, kx_mod, ky_mod, False)
+
+    def add_plate(self, name, i_node, j_node, m_node, n_node, t, material_name, kx_mod=1., ky_mod=1.):
+        return self._surface(name, (i_node, j_node, m_node, n_node), t, material_name, kx_mod, ky_mod, True)
+
+    def _pressure(self, item, pressure, case):
+        p = [pressure]*4 if np.isscalar(pressure) else list(pressure)
+        if len(p) != 4:
+            raise ValueError("expected four corner pressures")
+        self._case(case).setdefault("pressures", []).append((item.index, p))
+
+    def add_quad_surface_pressure(self, quad_name, pressure, case="Case 1"):
+        self._pressure(self.quads[quad_name], pressure, case)
+
+    def add_plate_surface_pressure(self, plate_name, pressure, case="Case 1"):
+        self._pressure(self.plates[plate_name], pressure, case)
+
+    def add_rectangle_mesh(self, name, mesh_size, width, height, thickness, material_name,
+                           kx_mod=1., ky_mod=1., origin=(0, 0, 0), plane="XY", x_control=None,
+                           y_control=None, start_node=None, start_element=None, element_type="Quad"):
+        mesh = Rectangle(self, mesh_size, width, height, (thickness, material_name, kx_mod, ky_mod),
+                         origin, plane, x_control, y_control, start_node, start_element, element_type)
+        return self._insert(self.meshes, name, mesh, "Mesh")
+
+
+def grid(length, size, controls):
+    points = sorted({0., length, *controls})
+    if any(not 0 <= x <= length for x in points):
+        raise ValueError("control outside mesh")
+    result = [0.]
+    for a, b in zip(points, points[1:]):
+        n = ceil((b-a)/size)
+        result.extend(a+(b-a)*i/n for i in range(1, n))
+        result.append(b)
+    return result
+
+
+def names(existing, start, prefix):
+    for i in count(int(start[1:]) if start else 1):
+        name = (start[0] if start else prefix) + str(i)
+        if name not in existing:
+            yield name
+
+
+class Rectangle:
+    def __init__(self, model, size, w, h, args, origin, plane, xs, ys, node, element, kind):
+        if not all(isfinite(x) and x > 0 for x in (size, w, h)) or kind not in ("Quad", "Rect"):
+            raise ValueError("invalid rectangle")
+        self.model, self.size, self.w, self.h, self.args = model, size, w, h, args
+        self.origin = origin
+        self.axes = {"XY": (0, 1), "YZ": (2, 1), "XZ": (0, 2)}[plane]
+        self.xs, self.ys = list(xs or []), list(ys or [])
+        self.nodes, self.elements, self.openings = {}, {}, {}
+        self.generated = False
+        self.plates = kind == "Rect"
+        self.node_names = names(model.nodes, node, "N")
+        self.items = model.plates if self.plates else model.quads
+        self.element_names = names(self.items, element, "R" if self.plates else "Q")
+
+    def add_rect_opening(self, name, x_left, y_bott, width, height):
+        if self.generated or width <= 0 or height <= 0:
+            raise ValueError("invalid opening or mesh already generated")
+        self.openings[name] = (x_left, y_bott, x_left+width, y_bott+height)
+
+    def generate(self):
+        if self.generated:
+            return
+        for a, b, c, d in self.openings.values():
+            self.xs.extend([a, c])
+            self.ys.extend([b, d])
+        xs = grid(self.w, self.size, self.xs)
+        ys = grid(self.h, self.size, self.ys)
+        cells = [(x, y, u, v) for y, v in zip(ys, ys[1:]) for x, u in zip(xs, xs[1:])
+                 if not any(a <= x and u <= c and b <= y and v <= d
+                            for a, b, c, d in self.openings.values())]
+        corners = [[(x, y), (u, y), (u, v), (x, v)] for x, y, u, v in cells]
+        used = {p for cell in corners for p in cell}
+        keys = {}
+        i, j = self.axes
+        for y in ys:
+            for x in xs:
+                if (x, y) in used:
+                    xyz = list(self.origin)
+                    xyz[i] += x
+                    xyz[j] += y
+                    key = self.model.add_node(next(self.node_names), *xyz)
+                    keys[x, y] = key
+                    self.nodes[key] = self.model.nodes[key]
+        for cell in corners:
+            key = self.model._surface(next(self.element_names), [keys[p] for p in cell],
+                                      *self.args, self.plates)
+            self.elements[key] = self.items[key]
+        self.generated = True

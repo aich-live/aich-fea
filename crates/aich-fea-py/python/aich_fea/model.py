@@ -65,6 +65,7 @@ class _Named(TypedDict):
 
 class Case(_Named, total=False):
     enforced: list[tuple[int, int, float]]
+    pressures: list[tuple[int, list[float]]]
     gravity: list[float]
     nodal: list[tuple[int, list[float]]]
     loads: list[Load]
@@ -99,7 +100,20 @@ class Diaphragm(TypedDict):
     lump: bool
 
 
+class _Face(TypedDict):
+    nodes: list[int]
+    material: int
+    thickness: float
+
+
+class Shell(_Face, total=False):
+    plate: bool
+    kx_mod: float
+    ky_mod: float
+
+
 class Model(_Frame, total=False):
+    shells: list[Shell]
     cases: list[Case]
     combinations: list[Combination]
     stations: list[float]

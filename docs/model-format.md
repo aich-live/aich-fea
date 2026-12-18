@@ -183,3 +183,36 @@ For other units convert the lookup result before inserting its `section` object.
 - IPE100, IPE200, IPE300, HEA200, HEA300, HEB200, HEB300, UPN100, UPN200
 - CHS60.3X4, CHS114.3X5, CHS168.3X6.3, RHS100X50X5, RHS150X100X5, SHS80X80X5, SHS100X100X5
 - H200X100X5.5X8, H300X150X6.5X9
+
+## Flat shells and rectangular plates
+
+```json
+{
+  "nodes": [
+    {"xyz":[0,0,0],"fixed":[true,true,true,true,true,true]},
+    {"xyz":[2,0,0]},
+    {"xyz":[2,1,0]},
+    {"xyz":[0,1,0],"fixed":[true,true,true,true,true,true]}
+  ],
+  "materials":[{"e":30000000,"g":12500000,"nu":0.2,"density":2.4}],
+  "members":[], "sections":[],
+  "shells":[{"nodes":[0,1,2,3],"material":0,"thickness":0.1,"plate":true}],
+  "cases":[{"name":"ramp","pressures":[[0,[0,-2,-2,0]]]}]
+}
+```
+
+List four coplanar corners in perimeter order on a convex face. Local x follows edge 1–2,
+local z follows the cross product of edges 1–2 and 1–4, and y completes the right-handed frame.
+Set `plate` to true to require a rectangle. Both variants use the same mixed bending interpolation.
+Positive `kx_mod` and `ky_mod` default to one. They scale normal membrane and bending stiffness
+along the two axes. Their geometric mean scales coupling and shear stiffness stays unchanged.
+
+Each pressure entry pairs the shell index with four corner pressures along local z. Repeat a value
+four times for uniform pressure. Bilinear interpolation reproduces linear spatial gradients.
+Case `gravity` applies global acceleration to both shells and members. Modal inertia includes
+consistent translational mass and through-thickness rotary inertia about in-plane axes.
+
+Static solutions with surfaces include `shells` in input order. Each entry contains five rows,
+centre first and then the four corners. A row is `[Sx,Sy,Txy,Mx,My,Mxy,Qx,Qy]` in local axes.
+Membrane and transverse forces are per unit length. Moments are stress integrals weighted
+by local z, per unit length. Corner values are direct samples without nodal averaging.

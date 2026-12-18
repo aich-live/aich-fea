@@ -15,7 +15,10 @@ export interface Model {
             shear_areas?: [number, number], tension_only?: boolean, compression_only?: boolean,
             axial_spring?: number, reference?: Three, releases?: [...Flags, ...Flags],
             offsets?: [number, number], roll?: number}[]
+  shells?: {nodes: [number, number, number, number], material: number, thickness: number,
+            plate?: boolean, kx_mod?: number, ky_mod?: number}[]
   cases?: {name: string, nodal?: [number, Six][], loads?: Load[],
+           pressures?: [number, [number, number, number, number]][],
            gravity?: Three, enforced?: [number, number, number][]}[]
   combinations?: {name: string, factors: [number, number][]}[]
   stations?: number[]
@@ -32,6 +35,7 @@ export interface Solution {
   displacements: Six[]
   reactions: Six[]
   residual: Six
+  shells?: [...Six, number, number][][]
   members: {ends: [Six, Six], stations: {x: number, deflection: Three, forces: Six}[]}[]
 }
 

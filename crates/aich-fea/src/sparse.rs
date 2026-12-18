@@ -6,9 +6,13 @@ use std::collections::BTreeSet;
 
 fn order(m: &Model, map: &Map) -> Vec<(usize, BTreeSet<usize>)> {
     let mut graph = vec![BTreeSet::new(); m.nodes.len()];
-    for e in &m.members {
-        let ids: BTreeSet<_> = e
-            .nodes
+    for nodes in m
+        .members
+        .iter()
+        .map(|e| e.nodes.as_slice())
+        .chain(m.shells.iter().map(|e| e.nodes.as_slice()))
+    {
+        let ids: BTreeSet<_> = nodes
             .iter()
             .flat_map(|&n| &map[6 * n..6 * n + 6])
             .flatten()
