@@ -2,11 +2,11 @@
 Use consistent force and length units, with member rotation in degrees.
 """
 from bisect import bisect_left, bisect_right
-from types import SimpleNamespace
 
 import numpy as np
 
-from . import modal, pdelta, solve
+from . import modal
+from .editing import Combo, Editing, Node
 from .elastic import Elastic
 from .generators import Generators
 from .surfaces import Surfaces
@@ -31,8 +31,6 @@ def linear(data):
 
 
 def vector(direction, value):
-    if direction[0] != "F":
-        raise NotImplementedError("member point moments")
     values = [0.] * 3
     values["XYZ".index(direction[1].upper())] = value
     return values
@@ -64,7 +62,7 @@ def split_spans(nodes, members):
                 m.split(nodes[a_id], nodes[b_id], x, y)
 
 
-class FEModel3D(Surfaces, Elastic, Generators):
+class FEModel3D(Editing, Surfaces, Elastic, Generators):
     def __init__(self):
         self.plates, self.quads, self.meshes = {}, {}, {}
         self.shear_walls, self.mats = {}, {}
@@ -76,7 +74,7 @@ class FEModel3D(Surfaces, Elastic, Generators):
         self.materials = {}
         self.sections = {}
         self.cases = {}
-        self.combos = {}
+        self.combos = self.load_combos = {}
 
     def __getattr__(self, name):
         if name.startswith("_"):
@@ -95,10 +93,14 @@ class FEModel3D(Surfaces, Elastic, Generators):
         return name
 
     def add_node(self, name, X, Y, Z):
-        node = SimpleNamespace(name=name, X=X, Y=Y, Z=Z, ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6,
+        node = Node(name=name, X=X, Y=Y, Z=Z, ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6,
                                springs=[0.]*6, support_sign=[0]*6)
         for key in DOF + REACTIONS:
             setattr(node, key, {})
+        node.model = self
+        node.NodeLoads, node.contour = [], []
+        for key in DOF:
+            setattr(node, "Enforced"+key, None)
         node.name = self._insert(self.nodes, name, node, "N")
         return node.name
 
@@ -116,7 +118,9 @@ class FEModel3D(Surfaces, Elastic, Generators):
         member = Member(len(self.members), ends, self.materials[material_name],
                         self.sections[section_name], rotation)
         member.data.update(tension_only=tension_only, compression_only=comp_only, shear_areas=shear_areas)
-        return self._insert(self.members, name, member, "M")
+        member.model = self
+        member.name = self._insert(self.members, name, member, "M")
+        return member.name
 
     def def_support(self, node_name, support_DX=False, support_DY=False, support_DZ=False,
                     support_RX=False, support_RY=False, support_RZ=False):
@@ -126,6 +130,7 @@ class FEModel3D(Surfaces, Elastic, Generators):
     def def_node_disp(self, node_name, direction, magnitude, case="Case 1"):
         node = self.nodes[node_name]
         d = DOF.index(direction)
+        setattr(node, "Enforced"+direction, magnitude)
         node.fixed[d] = True
         self._case(case).setdefault("enforced", {})[node.ID, d] = magnitude
 
@@ -138,6 +143,7 @@ class FEModel3D(Surfaces, Elastic, Generators):
         return self.cases.setdefault(case, dict(name=case, nodal=[], loads=[]))
 
     def add_node_load(self, node_name, direction, P, case="Case 1"):
+        self.nodes[node_name].NodeLoads.append((direction, P, case))
         values = [0.] * 6
         values[FORCES.index(direction)] = P
         self._case(case)["nodal"].append([self.nodes[node_name].ID, values])
@@ -150,24 +156,34 @@ class FEModel3D(Surfaces, Elastic, Generators):
         self._case(case)["loads"].append(load)
 
     def add_member_pt_load(self, member_name, direction, P, x, case="Case 1"):
-        self._load(member_name, direction, P, x, case)
+        if direction in ("Mx", "My", "Mz", "MX", "MY", "MZ"):
+            m = self.members[member_name]
+            moment = np.array(vector("F"+direction[1], P))
+            m.moments.append((case, x, moment if direction.isupper() else m.axes().T @ moment))
+            self._case(case)
+        else:
+            self._load(member_name, direction, P, x, case)
 
     def add_member_dist_load(self, member_name, direction, w1, w2, x1=None, x2=None,
                              case="Case 1", self_weight=False):
         member = self.members[member_name]
         end = member.L() if x2 is None else x2
         self._load(member_name, direction, w1, x1 or 0., case, end=end, end_force=vector(direction, w2))
+        member.DistLoads.append((direction, w1, w2, x1 or 0., end, case, self_weight))
         if self_weight:
-            member.weights.append(case)
+            member.weights.append(id(member.loads[-1][1]))
 
     def add_member_self_weight(self, global_direction, factor, case="Case 1"):
+        if global_direction not in FORCES[:3]:
+            raise ValueError("expected global force direction")
         for name, member in self.members.items():
             w = factor * member.material["density"] * member.section["a"]
             self.add_member_dist_load(name, global_direction, w, w, case=case, self_weight=True)
 
     def add_load_combo(self, name, factors, combo_tags=None):
-        unsupported(combo_tags=combo_tags)
-        self.combos[name] = factors.copy()
+        combo = self.combos[name] = Combo(factors)
+        combo.name = name
+        combo.combo_tags = [combo_tags] if isinstance(combo_tags, str) else combo_tags
 
     def _model(self):
         for mesh in (*self.meshes.values(), *self.shear_walls.values(), *self.mats.values()):
@@ -193,19 +209,23 @@ class FEModel3D(Surfaces, Elastic, Generators):
 
     def analyze_linear(self, log=False, check_stability=True, check_statics=False,
                        sparse=True, combo_tags=None):
-        unsupported(log=log, check_statics=check_statics, combo_tags=combo_tags,
-                    check_stability=not check_stability, sparse=not sparse)
-        self._static(False, unilateral=False)
+        self._static(False, unilateral=False, tags=combo_tags, log=log, statics=check_statics,
+                     stability=check_stability)
 
     def analyze_PDelta(self, log=False, check_stability=True, max_iter=30, sparse=True, combo_tags=None):
-        unsupported(log=log, check_stability=not check_stability, sparse=not sparse,
-                    combo_tags=combo_tags)
-        self._static(True, max_iter)
+        self._static(True, max_iter, tags=combo_tags, log=log, stability=check_stability)
 
-    def _static(self, second, max_iter=30, unilateral=True):
+    def _static(self, second, max_iter=30, unilateral=True, tags=None, log=False, statics=False,
+                stability=True):
         data = self._model()
         data["activation"] = dict(max_iterations=max_iter)
-        data["cases"] = [self._combine(name, factors) for name, factors in self.combos.items()]
+        data["cases"] = [self._combine(name, factors) for name, factors in self.combos.items()
+                         if tags is None or set(tags).intersection(factors.combo_tags or [])]
+        if not data["cases"]:
+            return
+        if log:
+            print("Analyzing", ", ".join(c["name"] for c in data["cases"]))
+        self._moments(data)
         parts = [p for m in self.members.values() for _, p in (m.parts or [(0., m)])]
         if len(parts) != len(self.members):
             data["members"] = [p.data for p in parts]
@@ -223,21 +243,24 @@ class FEModel3D(Surfaces, Elastic, Generators):
         if not unilateral:
             linear(data)
         if second:
-            unsupported(pdelta_releases=any(any(m["releases"]) for m in data["members"]))
             data["pdelta"] = dict(tolerance=1e30, max_iterations=1)
-        initial = iter(solve(data)) if second else None
-        for result in (pdelta if second else solve)(data):
+        results, initial = self._run(data, second, stability)
+        self.solution = "P-Delta" if second else "Nonlinear" if unilateral else "Linear"
+        for result in results:
             name = result["name"]
             u = np.array(result["displacements"])
             reactions = np.array(result["reactions"])
             first = np.array(next(initial)["displacements"]) if second else None
             for member, r in zip(parts, result["members"]):
+                member.active[name] = not r.get("inactive", False)
                 member.store(name, self.combos[name], u, r["ends"], first, reactions)
             for item, samples in zip(self._surfaces, result.get("shells", [])):
                 item.results[name] = samples
             for mesh in (*self.shear_walls.values(), *self.mats.values()):
                 mesh.results[name] = result["surfaces"][mesh.selection]
             self._store(name, u, reactions)
+            if statics:
+                self._report(name, data, reactions)
 
     def _combine(self, name, factors):
         nodal, loads, enforced, pressures = [], [], [], []
@@ -266,24 +289,9 @@ class FEModel3D(Surfaces, Elastic, Generators):
 
     def analyze_modal(self, num_modes=12, mass_combo_name="Combo 1", mass_direction="Y",
                       gravity=1., log=False, check_stability=True):
-        unsupported(log=log, check_stability=not check_stability)
-        data = self._model()
-        if gravity <= 0:
-            raise ValueError("gravity must be positive")
-        if mass_direction not in ("X", "Y", "Z"):
-            raise ValueError("invalid mass_direction")
-        factors = self.combos[mass_combo_name]
-        for case in factors:
-            unsupported(modal_nodal_loads=self._case(case)["nodal"])
-        data["materials"] = []
-        for m in self.members.values():
-            selected = [c for c, _ in m.loads if c in factors]
-            weights = [c for c in m.weights if c in factors]
-            unsupported(modal_applied_loads=sorted(selected) != sorted(weights))
-            density = m.material["density"] * sum(factors[c] for c in weights) / gravity
-            data["materials"].append(dict(m.material, density=density))
-        for s in self._surfaces:
-            data["materials"].append(dict(s.material, density=s.material["density"]/gravity))
+        data = self._mass_model(mass_combo_name, mass_direction, gravity)
+        if log:
+            print("Modal analysis", mass_combo_name)
         modes = modal(data, num_modes)
         self.frequencies = np.array([mode["frequency"] for mode in modes])
         for i, mode in enumerate(modes, 1):

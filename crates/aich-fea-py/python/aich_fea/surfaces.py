@@ -93,6 +93,21 @@ def names(existing, start, prefix):
 
 
 class Rectangle:
+    needs_update = False
+
+    @property
+    def is_generated(self):
+        return self.generated
+
+    @property
+    def mesh_size(self):
+        return self.size
+
+    @mesh_size.setter
+    def mesh_size(self, value):
+        self.needs_update = self.generated
+        self.size = value
+
     def __init__(self, model, size, w, h, args, origin, plane, xs, ys, node, element, kind):
         if not all(isfinite(x) and x > 0 for x in (size, w, h)) or kind not in ("Quad", "Rect"):
             raise ValueError("invalid rectangle")
@@ -108,13 +123,18 @@ class Rectangle:
         self.element_names = names(self.items, element, "R" if self.plates else "Q")
 
     def add_rect_opening(self, name, x_left, y_bott, width, height):
-        if self.generated or width <= 0 or height <= 0:
+        self.needs_update = self.generated
+        if width <= 0 or height <= 0:
             raise ValueError("invalid opening or mesh already generated")
         self.openings[name] = (x_left, y_bott, x_left+width, y_bott+height)
 
     def generate(self):
         if self.generated:
-            return
+            if not self.needs_update:
+                return
+            self.model._detach(self)
+            self.generated = False
+            self.needs_update = False
         for a, b, c, d in self.openings.values():
             self.xs.extend([a, c])
             self.ys.extend([b, d])

@@ -28,7 +28,7 @@ def fetch(line):
                     "from aich_fea.compat import FEModel3D", source)
     lines = [s for s in source.splitlines() if not s.strip().startswith(
         ("from Pynite.Rendering import Renderer", "from Pynite.Visualization import Renderer",
-         "rndr = Renderer(", "rndr."))]
+         "matplotlib.use(", "rndr = Renderer(", "rndr."))]
     return filename, "\n".join(lines)
 
 

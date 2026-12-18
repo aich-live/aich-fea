@@ -8,6 +8,12 @@ from .surfaces import names
 
 
 class Generated:
+    needs_update = False
+
+    @property
+    def is_generated(self):
+        return self.generated
+
     def __init__(self, model, size, thickness, material, shape, origin, axis,
                  kx=1., ky=1., node=None, element=None, kind="Quad"):
         if kind not in ("Quad", "Rect"):
@@ -24,7 +30,7 @@ class Generated:
 
     def _pending(self):
         if self.generated:
-            raise ValueError("already generated")
+            self.needs_update = True
 
     def add_rect_opening(self, name, x_left, y_bott, width, height):
         self._pending()
@@ -33,9 +39,15 @@ class Generated:
     add_opening = add_rect_opening
 
     def generate(self):
-        if self.generated:
+        if self.generated and not self.needs_update:
             return
         m = self.model
+        if self.needs_update:
+            if self.selection.stop != len(m._queries):
+                raise ValueError("cannot regenerate overlapping query ranges")
+            del m._queries[self.selection]
+            m._detach(self)
+            self.generated = self.needs_update = False
         nodes = [dict(xyz=n.xyz, fixed=n.fixed, springs=n.springs, support_sign=n.support_sign)
                  for n in m.nodes.values()]
         data = mesh(dict(nodes=nodes, sections=[], members=[], materials=[m.materials[self.material]],
@@ -66,13 +78,18 @@ class Generated:
 
 
 class Wall(Generated):
-    def add_support(self, elevation=0.):
+    def add_opening(self, name, x_start, y_start, width, height, tie=None):
+        if tie is not None:
+            raise NotImplementedError("opening tie")
+        self.add_rect_opening(name, x_start, y_start, width, height)
+
+    def add_support(self, elevation=0., x_start=0., x_end=None):
         self._pending()
         if elevation != 0:
             raise ValueError("only base support available")
         self.shape["fixed_base"] = True
 
-    def add_story(self, story_name, elevation):
+    def add_story(self, story_name, elevation, x_start=0., x_end=None):
         self._pending()
         self.stories[story_name] = elevation
         self.shape["levels"].append(elevation)
@@ -84,6 +101,7 @@ class Wall(Generated):
         self._story_load(story_name, "FY", -force, case)
 
     def _story_load(self, story, direction, force, case):
+        self.model._case(case)
         if not self.generated:
             self.story_loads.append((story, direction, force, case))
             return
@@ -95,7 +113,7 @@ class Wall(Generated):
             self.model.add_node_load(n.name, direction, force/len(nodes), case)
 
     def generate(self):
-        if self.generated:
+        if self.generated and not self.needs_update:
             return
         super().generate()
         for args in self.story_loads:
@@ -119,6 +137,7 @@ class Mat(Generated):
         values = [0.]*6
         values["FX FY FZ MX MY MZ".split().index(direction)] = magnitude
         self.shape["columns"].append([XZ_coord, len(self.loads), values])
+        self.model._case(case)
         self.loads.append(case)
 
     def soil_pressure(self, x, y, combo_name="Combo 1"):

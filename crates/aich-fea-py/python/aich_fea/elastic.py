@@ -27,11 +27,117 @@ class Elastic:
         member.data.update(axial_spring=ks, tension_only=tension_only, compression_only=comp_only)
         member.ea = ks*member.L()
         key = self._insert(self.members, name, member, "K")
+        member.name, member.ks, member.model = key, ks, self
+        member.tension_only, member.comp_only = tension_only, comp_only
+        member.active = {}
         self.springs[key] = member
         return key
 
     def analyze(self, log=False, check_stability=True, check_statics=False, max_iter=30,
                 sparse=True, combo_tags=None):
-        if log or not check_stability or check_statics or not sparse or combo_tags:
-            raise NotImplementedError("analysis options")
-        self._static(False, max_iter)
+        self._static(False, max_iter, True, combo_tags, log, check_statics, check_stability)
+
+    def _moments(self, data):
+        from types import SimpleNamespace
+        import numpy as np
+
+        for m in self.members.values():
+            if not m.moments:
+                continue
+            cuts = {0.: m.i_node, m.L(): m.j_node}
+            cuts.update({x: p.i_node for x, p in m.parts})
+            for case, x, moment in m.moments:
+                if not 0 <= x <= m.L():
+                    raise ValueError("moment outside member")
+                key = next((v for v in cuts if abs(x-v) < 1e-10*m.L()), None)
+                if key is None:
+                    xyz = (m.i_node.xyz + m.delta*(x/m.L())).tolist()
+                    key = x
+                    cuts[x] = SimpleNamespace(ID=len(data["nodes"]), xyz=xyz)
+                    data["nodes"].append(dict(xyz=xyz))
+                for c in data["cases"]:
+                    value = moment*self.combos[c["name"]].get(case, 0.)
+                    c["nodal"].append([cuts[key].ID, [0., 0., 0., *value]])
+            if len(cuts) > 2:
+                m.parts.clear()
+                order = sorted(cuts)
+                for a, b in zip(order, order[1:]):
+                    m.split(cuts[a], cuts[b], a, b)
+
+    def _mass_model(self, combo, direction, gravity):
+        data = self._model()
+        if gravity <= 0 or direction not in ("X", "Y", "Z"):
+            raise ValueError("invalid gravity or mass direction")
+        axis = "XYZ".index(direction)
+        factors = self.combos[combo]
+        masses = [0.]*len(data["nodes"])
+        for case, k in factors.items():
+            for i, force in self._case(case)["nodal"]:
+                masses[i] += k*force[axis]/gravity
+        data["materials"] = []
+        for m in self.members.values():
+            density = 0.
+            for case, q in m.loads:
+                factor = factors.get(case, 0.)/gravity
+                if id(q) in m.weights:
+                    density += abs(factor)*m.material["density"]
+                    continue
+                a, b = q["start"], q.get("end", q["start"])
+                for x, force in ((a, q["force"]), (b, q.get("end_force", q["force"]))):
+                    f = force if q["global"] else m.axes().T @ force
+                    load = factor*f[axis]*(b-a if b>a else 1.)/2
+                    r = (x if a == b else (a+b+x)/3)/m.L()
+                    masses[m.i_node.ID] += load*(1-r)
+                    masses[m.j_node.ID] += load*r
+            data["materials"].append(dict(m.material, density=density))
+        for n, mass in zip(data["nodes"], masses):
+            n["mass"] = [abs(mass)]*3 + [0.]*3
+        for s in self._surfaces:
+            data["materials"].append(dict(s.material, density=s.material["density"]/gravity))
+        return data
+
+    def _run(self, data, second, stability):
+        from . import pdelta, solve
+        try:
+            first = solve(data)
+            return (pdelta(data), iter(first)) if second else (first, None)
+        except ValueError:
+            if stability:
+                self._diagnose()
+            raise
+
+    def _diagnose(self):
+        import numpy as np
+        diagonal = np.array([n.springs for n in self.nodes.values()], dtype=float)
+        for m in self.members.values():
+            diagonal[m.data["nodes"]] += m.Ke().diagonal().reshape(2, 6)
+        for s in self._surfaces:
+            diagonal[s.data["nodes"]] += 1.
+        for n, row in zip(self.nodes.values(), diagonal):
+            for i, label in enumerate("DX DY DZ RX RY RZ".split()):
+                if not n.fixed[i] and not row[i]:
+                    print(f"Instability detected at node {n.name} for {label}")
+
+    def _report(self, name, data, reactions):
+        import numpy as np
+        c = next(c for c in data["cases"] if c["name"] == name)
+        points = np.array([n["xyz"] for n in data["nodes"]])
+        applied = np.zeros(6)
+        for i, force in c["nodal"]:
+            applied += force
+            applied[3:] += np.cross(points[i], force[:3])
+        for m in self.members.values():
+            for case, q in m.loads:
+                k = self.combos[name].get(case, 0.)
+                a, b = q["start"], q.get("end", q["start"])
+                for x, f in ((a, q["force"]), (b, q.get("end_force", q["force"]))):
+                    r = (a+b+x)/(3*m.L())
+                    force = np.array(f)*k*(b-a if b>a else 1.)/2
+                    if not q["global"]:
+                        force = m.axes().T @ force
+                    applied[:3] += force
+                    applied[3:] += np.cross(m.i_node.xyz+m.delta*r, force)
+        total = reactions.sum(axis=0)
+        total[3:] += np.cross(points, reactions[:, :3]).sum(axis=0)
+        print("Statics check", name, "FX FY FZ MX MY MZ")
+        print("Applied", applied, "Reactions", total)

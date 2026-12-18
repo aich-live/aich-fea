@@ -17,6 +17,9 @@ class Member:
         self.weights = []
         self.results = {}
         self.parts = []
+        self.active = {}
+        self.i_node, self.j_node = ends
+        self.DistLoads, self.moments = [], []
         a, b = ends
         delta = np.subtract(b.xyz, a.xyz)
         self.length = math.sqrt(sum(v*v for v in delta))
@@ -121,16 +124,56 @@ class Member:
         self.parts.append((x, p))
 
     def diagram(self, name):
+        if isinstance(name, list):
+            return Envelope(self, name)
         if self.parts:
             return Physical(self.parts, name)
         if not isinstance(name, str):
             raise NotImplementedError("combo_tags")
+        if not self.active.get(name, True):
+            return Slack(self, name)
         result = self.results[name]
         if isinstance(result, tuple):
-            result = self.results[name] = Diagram(self, *result)
+            if not self.active.get(name, True):
+            return Slack(self, name)
+        result = self.results[name] = Diagram(self, *result)
         return result
 
-    def axial(self, x, combo_name="Combo 1"):
+    def T(self):
+        return np.kron(np.eye(4), self.axes())
+
+    def D(self, combo_name="Combo 1"):
+        return np.array([[getattr(n, k)[combo_name]] for n in (self.i_node, self.j_node)
+                         for k in "DX DY DZ RX RY RZ".split()])
+
+    def d(self, combo_name="Combo 1"):
+        return self.T() @ self.D(combo_name)
+
+    _inactive_local_disp = d
+
+    def rel_deflection(self, Direction, x, combo_name="Combo 1"):
+        d = self.diagram(combo_name)
+        r = x/self.L()
+        return d.at(Direction, x)-(1-r)*d.at(Direction, 0.)-r*d.at(Direction, self.L())
+
+    def shear_array(self, Direction, n_points, combo_name="Combo 1", x_array=None):
+        xs = np.linspace(0., self.L(), n_points) if x_array is None else np.asarray(x_array)
+        if np.any(xs < 0) or np.any(xs > self.L()):
+            raise ValueError("outside member")
+        d = self.diagram(combo_name)
+        return np.vstack((xs, [d.at(Direction, x) for x in xs]))
+
+    deflection_array = moment_array = rotation_array = shear_array
+
+    def axial_array(self, n_points, combo_name="Combo 1", x_array=None):
+        return self.shear_array("Fx", n_points, combo_name, x_array)
+
+    def torque_array(self, n_points, combo_name="Combo 1", x_array=None):
+        return self.shear_array("Mx", n_points, combo_name, x_array)
+
+    def axial(self, x=0., combo_name="Combo 1"):
+        if "axial_spring" in self.data and isinstance(x, str):
+            combo_name, x = x, 0.
         return self.diagram(combo_name).at("Fx", x)
 
     def torque(self, x, combo_name="Combo 1"):
@@ -139,6 +182,7 @@ class Member:
     def shear(self, Direction, x, combo_name="Combo 1"):
         return self.diagram(combo_name).at(Direction, x)
 
+    rotation = shear
     moment = shear
     deflection = shear
 
@@ -179,3 +223,27 @@ class Physical:
 
     def extreme(self, key, select):
         return select(d.extreme(key, select) for _, d in self.parts)
+
+
+class Envelope:
+    def __init__(self, member, tags):
+        self.rows = [(name, member.diagram(name)) for name, c in member.model.combos.items()
+                     if set(tags).intersection(c.combo_tags or [])]
+
+    def extreme(self, key, select):
+        return select(((d.extreme(key, select), name) for name, d in self.rows), key=lambda pair: pair[0])
+
+
+class Slack:
+    def __init__(self, member, name):
+        self.ends = member.d(name).reshape(2, 6)
+        self.length = member.L()
+
+    def at(self, key, x):
+        if not key.startswith("d"):
+            return 0.
+        a, b = self.ends[:, "xyz".index(key[1])]
+        return a+(b-a)*x/self.length
+
+    def extreme(self, key, select):
+        return select(self.at(key, 0.), self.at(key, self.length))
