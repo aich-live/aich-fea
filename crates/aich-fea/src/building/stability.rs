@@ -72,8 +72,9 @@ pub fn buckling(m: &Model, n: usize) -> Result<Vec<BucklingMode>, Error> {
     let m = &mesh.model;
     let (es, f) = assemble(m, &vec![0.; m.members.len()])?;
     let (name, terms) = combination(m)?;
-    let (_, axial) = analyze(m, &es, &f, name, &terms)?;
-    if !axial.iter().any(|&x| x < 0.) {
+    let (state, axial) = analyze(m, &es, &f, name, &terms, &[])?;
+    let tangent = shell::tangent(m, &state.displacements)?;
+    if tangent.is_empty() && !axial.iter().any(|&x| x < 0.) {
         return Err(Error::NoCompression { name: name.clone() });
     }
     require(n > 0 && n <= 6 * m.nodes.len(), "invalid mode count")?;
@@ -81,6 +82,9 @@ pub fn buckling(m: &Model, n: usize) -> Result<Vec<BucklingMode>, Error> {
         let mut p = vec![[0.; 6]; u.len()];
         for (e, &a) in es.iter().zip(&axial) {
             scatter(&mut p, e, e.initial(u, -a));
+        }
+        for t in &tangent {
+            t.apply(u, &mut p, -1.);
         }
         building::reduce(&f.map, &mut p);
         for (row, node) in p.iter_mut().zip(&m.nodes) {

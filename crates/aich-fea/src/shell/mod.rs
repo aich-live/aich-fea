@@ -2,7 +2,9 @@
 // Interpolate covariant transverse shear between opposing edge midpoints.
 use crate::*;
 mod assembly;
+mod geometric;
 pub(super) use assembly::{assemble, edge, loads, mass, recover, validate_geometry};
+pub(crate) use geometric::{tangent, Tangent};
 
 const CORNERS: [[f64; 2]; 4] = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]];
 const G: f64 = 0.5773502691896258;

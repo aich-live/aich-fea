@@ -1,6 +1,28 @@
 // Iterate the geometric stiffness inside each contact state.
 // Keep the initial factor shared across combinations.
 use super::*;
+pub(super) fn assemble(m: &Model, axial: &[f64]) -> Result<(Vec<Element>, Factor), Error> {
+    stressed(m, axial, &[])
+}
+fn stressed(m: &Model, axial: &[f64], tangent: &[shell::Tangent]) -> Result<System, Error> {
+    let elements = ordered(m.members.len(), |i| {
+        Element::new(m, &m.members[i], axial[i])
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()?;
+    shell::validate_geometry(m)?;
+    let mut factor = Factor::new(m, building::links(m)?);
+    for e in &elements {
+        e.assemble(&mut factor);
+    }
+    shell::assemble(m, &mut factor)?;
+    for t in tangent {
+        t.assemble(&mut factor);
+    }
+    factor.factor()?;
+    Ok((elements, factor))
+}
+
 type System = (Vec<Element>, Factor);
 
 fn state(
@@ -10,17 +32,18 @@ fn state(
     terms: &[(usize, f64)],
     second: bool,
 ) -> Result<Solution, Error> {
-    let (mut result, mut axial) = analyze(m, &system.0, &system.1, name, terms)?;
+    let (mut result, mut axial) = analyze(m, &system.0, &system.1, name, terms, &[])?;
 
     if !second {
         return Ok(result);
     }
     for iteration in 1..=m.pdelta.max_iterations {
-        let (es, f) = assemble(m, &axial).map_err(|_| Error::Buckling {
+        let tangent = shell::tangent(m, &result.displacements)?;
+        let (es, f) = stressed(m, &axial, &tangent).map_err(|_| Error::Buckling {
             name: name.into(),
             iteration,
         })?;
-        let (next, forces) = analyze(m, &es, &f, name, terms)?;
+        let (next, forces) = analyze(m, &es, &f, name, terms, &tangent)?;
         if converged(m, &result, &next) {
             return Ok(next);
         }

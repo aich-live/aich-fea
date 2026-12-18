@@ -65,22 +65,7 @@ fn ordered<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T
     (0..count).map(f).collect()
 }
 
-fn assemble(m: &Model, axial: &[f64]) -> Result<(Vec<Element>, Factor), Error> {
-    let elements = ordered(m.members.len(), |i| {
-        Element::new(m, &m.members[i], axial[i])
-    })
-    .into_iter()
-    .collect::<Result<Vec<_>, _>>()?;
-    shell::validate_geometry(m)?;
-    let mut factor = Factor::new(m, building::links(m)?);
-    for e in &elements {
-        e.assemble(&mut factor);
-    }
-    shell::assemble(m, &mut factor)?;
-    factor.factor()?;
-    Ok((elements, factor))
-}
-
+use activation::assemble;
 pub fn solve(m: &Model) -> Result<Vec<Solution>, Error> {
     statics(m, false)
 }
@@ -170,6 +155,7 @@ fn analyze(
     factor: &Factor,
     name: &str,
     terms: &[(usize, f64)],
+    tangent: &[shell::Tangent],
 ) -> Result<(Solution, Vec<f64>), Error> {
     let mut rhs = vec![[0.; 6]; m.nodes.len()];
     let mut loads: Vec<Vec<Span>> = (0..elements.len()).map(|_| Vec::new()).collect();
@@ -197,6 +183,9 @@ fn analyze(
 
     let (members, axial) = recover(m, elements, &loads, &data, &displacements, &mut balance);
     let shells = shell::recover(m, &displacements, &mut balance, 1.)?;
+    for t in tangent {
+        t.apply(&displacements, &mut balance, 1.);
+    }
     let (reactions, residual) = equilibrium(m, &displacements, balance)?;
     Ok((
         Solution {

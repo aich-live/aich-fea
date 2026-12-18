@@ -99,7 +99,7 @@ pub fn spectrum(m: &Model, n: usize) -> Result<Vec<Directional>, Error> {
                 nodal,
                 ..Case::default()
             }];
-            let (mut s, _) = analyze(&model, &es, &f, "", &[(0, 1.)])?;
+            let (mut s, _) = analyze(&model, &es, &f, "", &[(0, 1.)], &[])?;
             mesh.join(&mut s);
             responses.push(s);
         }

@@ -139,3 +139,26 @@ fn skew_membrane_and_constant_curvature_patch() {
         }
     }
 }
+
+#[test]
+fn compressed_square() {
+    let n = 12;
+    let mut m = square(n, false);
+    m.materials[0].nu = 0.;
+    m.materials[0].e = 12e6;
+    m.materials[0].g = 6e6;
+    for (i, node) in m.nodes.iter_mut().enumerate() {
+        node.fixed[0] = i % (n + 1) == 0;
+    }
+    for j in 0..=n {
+        let mut p = [0.; 6];
+        p[0] = if j == 0 || j == n { -5. } else { -10. } / n as f64;
+        m.cases[0].nodal.push((j * (n + 1) + n, p));
+    }
+    let center = m.nodes.len() / 2;
+    let linear = solve(&m).unwrap()[0].displacements[center][2];
+    let amplified = pdelta(&m).unwrap()[0].displacements[center][2];
+    assert!(amplified > 1.25 * linear && amplified < 1.45 * linear);
+    let critical = 10. * buckling(&m, 1).unwrap()[0].factor;
+    assert!((critical / (4. * std::f64::consts::PI.powi(2)) - 1.).abs() < 0.05);
+}

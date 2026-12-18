@@ -164,3 +164,12 @@ Thin-plate coefficients exclude the finite transverse shear compliance in this f
 The Python comparison interface follows the 3.2.0 mesh and helper method signatures.
 Grid clipping, periodic connectivity, spring assignment and cut recovery are independent
 implementations. No reference implementation code is included.
+
+## Shell initial stress
+
+*Theory of Elastic Stability*, second edition (1961), buckling of rectangular plates.
+For transverse displacement w, the initial stress energy per unit area is one half
+of grad(w) transposed times the membrane resultant tensor times grad(w). A simply
+supported unit square with unit bending rigidity under uniaxial compression has
+critical line force 4π². The discrete tangent uses four quadrature points and
+the reference surface normal for both equilibrium iterations and mode extraction.
