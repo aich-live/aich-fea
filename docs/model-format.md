@@ -276,6 +276,7 @@ slope. The hard support test compares centre deflection against the thin square 
 At finite thickness the soft Mindlin solution can converge to a slightly different value.
 Use the same edge constraints when comparing meshes.
 
-Surface stiffness remains elastic in P-Δ and buckling. Only frame axial forces supply
-geometric stiffness. Plate stress stiffening would require a membrane-force tangent and
-consistent updates in both analyses. Local wall and slab buckling are outside this model.
+P-Δ and linear buckling include shell membrane forces in the transverse tangent.
+The reference normal stays fixed. The initial stress contribution integrates gradients
+of the bilinear normal displacement at four quadrature points. Large rotations, contact
+between faces and post-buckling paths are outside this formulation.

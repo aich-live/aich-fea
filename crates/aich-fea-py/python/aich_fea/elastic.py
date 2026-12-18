@@ -107,7 +107,7 @@ class Elastic:
         for n, mass in zip(data["nodes"], masses):
             n["mass"] = [abs(mass)]*3 + [0.]*3
         for s in self._surfaces:
-            data["materials"].append(dict(s.material, density=s.material["density"]/gravity))
+            data["materials"].append(dict(s.isotropic(), density=s.material["density"]/gravity))
         return data
 
     def _modes(self, data, count, stability):

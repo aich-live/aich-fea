@@ -19,7 +19,8 @@ global X for upward vertical members and positive global X for downward members.
   to existing members when density is weight per volume.
 - add_node_load uses FX through MZ. add_member_pt_load and add_member_dist_load take
   local Fx, Fy, Fz or global FX, FY, FZ and physical distances from i. Distributed values
-  are forces per length. add_load_combo takes a case-to-factor mapping. The default is
+  are forces per length. Point moments accept Mx through Mz or MX through MZ.
+  add_load_combo takes a case-to-factor mapping. The default is
   Combo 1 with unit factor on Case 1.
 - analyze_linear and analyze_PDelta populate nodes by name with zero-based ID, DX through RZ
   and RxnFX through RxnMZ keyed by combination. The latter performs one geometric update
@@ -30,14 +31,17 @@ global X for upward vertical members and positive global X for downward members.
   are absolute. Internal jumps use the right limit. Each scalar query has max_ and min_
   variants taking a combination name. Deflection extrema use 100 equally spaced samples.
 - For analyze_modal, add_member_self_weight with a dedicated case and define a mass combination
-  containing only self-weight. Pass num_modes, mass_combo_name and positive gravity.
+  with self-weight and optional forces in the mass direction.
+  Pass num_modes, mass_combo_name and positive gravity.
   Material density here is weight per volume. Frequencies are cycles per time unit.
   Mode shapes appear under Mode 1, Mode 2 and subsequent names. Eigenvector signs can vary.
 
-Unsupported model methods raise NotImplementedError naming the method. Unsupported options
-include member point moments, combination tags, logging,
-statics reporting, disabling stability checks, dense solves, releases in
-P-Δ and modal conversion of applied loads. Direct model mutation and plotting are outside this interface.
+Member arrays take a direction where applicable, a point count, a combination name and an
+optional x_array. The two rows contain positions and values. For example,
+`beam.moment_array("Mz", 21, "service")` samples 21 equally spaced stations. A list of tags
+in an extrema query returns the governing value and combination name. Use `combo_tags` on
+static analyses to select combinations. Both sparse settings use the same native solver.
+See [compatibility](compatibility.md) for limits on diagnostics, edits and surface recovery.
 
 ## Verification
 

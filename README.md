@@ -108,7 +108,8 @@ frame.analyze_linear()
 print(frame.nodes["b"].DY["Combo 1"], frame.members["beam"].moment("Mz", 1))
 ```
 
-See [compatibility and verification](docs/bindings.md) for the supported subset and sign conventions.
+See the [compatibility matrix](docs/compatibility.md) for coverage and test results and
+[binding contracts](docs/bindings.md) for sign conventions.
 
 ## JavaScript and TypeScript
 
@@ -151,8 +152,8 @@ PyNiteFEA 3.2.0 and built WASM module. See [grid details and CLI timings](docs/b
 
 Use the [surface example](docs/model-format.md#flat-shells-and-rectangular-plates) with the CLI,
 native dictionaries or WebAssembly. Linear and P-Δ analyses share the elastic shell stiffness.
-Only frame members contribute geometric stiffness in P-Δ. Surface stress stiffening and large
-rotations are outside this formulation.
+P-Δ and buckling also include the transverse geometric stiffness from membrane forces.
+The reference surface normal stays fixed.
 
 The named Python interface accepts `add_quad` and `add_plate` with a name, four node names,
 thickness, material name and optional `kx_mod` and `ky_mod`. For example, after defining material
@@ -170,9 +171,11 @@ for name in mesh.elements:
 Set supports and combinations before solving. Mesh generation inserts control lines at opening
 boundaries. Use `Rect` for rectangles and `add_plate_surface_pressure` for their loads.
 Both pressure methods accept a scalar or four corner values. Mesh nodes are newly allocated.
-Connect frame members using those same node names. Local `moment`, `shear` and `membrane`
-methods sample the centre or corners using natural coordinates on quads and length coordinates
-on rectangles. The facade returns membrane stress, while `results[combo]` stores all five
+Connect frame members using those same node names. Use `moment`, `shear` and `membrane` with
+natural coordinates on quads and length coordinates on rectangles. Values away from the
+centre use bilinear corner interpolation. Pass `local=False` for global components.
+The named shell interface derives shear modulus from E and Poisson ratio.
+The facade returns membrane stress, while `results[combo]` stores all five
 rows of force and moment resultants. Facade modal analysis uses surface density divided by gravity.
 
 Run `python tools/parity/surfaces.py` with the comparison environment to time the 100×100 plate

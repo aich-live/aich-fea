@@ -139,3 +139,44 @@ and 0.24% five cells away, and the reaction sums agree within 0.11%.
 Independent checks in `test_building_surfaces.py` give relative errors of 0.1591% for
 cantilever drift including shear, 0.1128% for centre settlement of a long foundation strip,
 and 0.0535% for radial expansion of a 96-facet pressurized ring.
+
+## Named interface measurements
+
+Run `python tools/parity/facade_bench.py` against the release wheel. The frame grid above
+uses the dictionary solver and the named interface on identical input. The native interval
+includes dictionary serialization and response decoding. Named solve also includes case
+preparation and result storage. Input generation is excluded. One observation per size in
+seconds on arm64 with Python 3.12. These intervals differ from the CLI timings above.
+
+| Storeys | Native dictionary | Named build | Named solve |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.00135 | 0.00071 | 0.00218 |
+| 5 | 0.00613 | 0.00219 | 0.00714 |
+| 10 | 0.01005 | 0.00427 | 0.01355 |
+| 20 | 0.01674 | 0.01228 | 0.02359 |
+| 40 | 0.04105 | 0.01317 | 0.06916 |
+| 80 | 0.06816 | 0.03868 | 0.11810 |
+| 160 | 0.14981 | 0.11152 | 0.27071 |
+| 240 | 0.21550 | 0.17863 | 0.41333 |
+| 332 | 0.29442 | 0.34247 | 0.58228 |
+
+Simply supported square plates with unit pressure and a uniform grid follow.
+
+| Cells per side | Named build | Named solve |
+| ---: | ---: | ---: |
+| 12 | 0.00147 | 0.00335 |
+| 40 | 0.00516 | 0.04842 |
+| 100 | 0.03266 | 0.62884 |
+
+Repeating `tools/parity/building_surfaces.py` in this environment gave the following
+observations. The three displacement comparisons retained the relative errors above.
+
+| Model | Named build | Named solve | Reference build | Reference solve |
+| --- | ---: | ---: | ---: | ---: |
+| Six storeys | 0.00161 | 0.00589 | 0.00635 | 0.25941 |
+| 60 × 60 mat | 0.02710 | 0.19560 | 0.86440 | 5.88615 |
+| 40 × 40 mat | 0.01900 | 0.38991 | 0.14041 | 10.58198 |
+
+In the separate paired run of `tools/parity/surfaces.py`, the 12 × 12 slab on columns took
+0.00442 s to solve versus 0.11231 s with the reference, with 5.745% displacement difference.
+The 100 × 100 plate took 0.62221 s versus 47.62201 s, with 0.756% displacement difference.

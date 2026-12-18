@@ -30,6 +30,10 @@ class Surface:
     def d(self, combo_name="Combo 1"):
         return self.T() @ self.D(combo_name)
 
+    def isotropic(self):
+        mat = self.material
+        return dict(mat, g=mat["e"]/(2*(1+mat["nu"])))
+
     def width(self):
         return self.i_node.distance(self.j_node)
 

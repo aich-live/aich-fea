@@ -196,7 +196,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
                            for n in self.nodes.values()],
                     members=[m.data for m in members],
                     materials=[dict(m.material, nu=0.) for m in members] +
-                              [s.material for s in self._surfaces],
+                              [s.isotropic() for s in self._surfaces],
                     shells=[dict(s.data, material=len(members)+i) for i, s in enumerate(self._surfaces)],
                     queries=self._queries, diaphragms=self.diaphragms,
                     sections=[m.section for m in members])
