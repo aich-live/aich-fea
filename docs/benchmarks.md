@@ -121,16 +121,20 @@ Run `python tools/parity/building_surfaces.py` with the release wheel and the 3.
 Each entry is one observation in seconds. Build includes helper generation. Solve includes
 result recovery. An explicit unit service combination excludes auxiliary stiffness cases.
 
-| Model | Facade build | Solve | Reference build | Solve | Relative difference |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Six storeys | 0.00166 | 0.00656 | 0.01230 | 0.24139 | 0.0303% |
-| 60 × 60 mat | 0.03174 | 3.27936 | 1.76339 | 15.68335 | 1.9217% |
+| Model | Analysis | Facade build | Solve | Reference build | Solve | Relative difference |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Six storeys | linear | 0.00136 | 0.00645 | 0.00868 | 0.17704 | 0.0303% |
+| 60 × 60 mat | linear | 0.02746 | 0.22803 | 0.96879 | 5.75135 | 2.9965% |
+| 40 × 40 mat | contact | 0.01231 | 0.43365 | 0.19124 | 13.60255 | 2.8042% |
 
 The 3-wide wall has 3-high storeys, half-unit quads, one beam per floor and a column line
 4 units beyond the wall edge. Unit floor shears give roof centre drift 0.000372414 versus
-0.000372301. The mat uses 3600 unit cells, thickness 0.5, and subgrade modulus 10000.
-A unit load at the existing centre joint keeps both grids identical. Linear centre settlement
-is 2.34526e-6 versus 2.30104e-6. This timing excludes contact iteration and load refinement.
+0.000372301. The mats use unit cells, thickness 0.5, subgrade modulus 10000 and a unit load
+at the centre joint. `analyze_linear` treats the compression-only soil springs as two-way in
+both libraries; `analyze` iterates contact, and both libraries reach the same set of lifted
+joints. The settlement difference is concentrated under the point load, where the two plate
+formulations differ: on a 30 × 30 mat it is 3.00% at the loaded joint, 0.95% one cell away
+and 0.24% five cells away, and the reaction sums agree within 0.11%.
 
 Independent checks in `test_building_surfaces.py` give relative errors of 0.1591% for
 cantilever drift including shear, 0.1128% for centre settlement of a long foundation strip,

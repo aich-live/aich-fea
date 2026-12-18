@@ -23,6 +23,13 @@ def unsupported(**options):
             raise NotImplementedError(name)
 
 
+def linear(data):
+    # First-order analysis treats one-way supports and members as two-way, as PyNite does.
+    for n in data["nodes"]:
+        n["support_sign"] = [0]*6
+    data["members"] = [dict(m, tension_only=False, compression_only=False) for m in data["members"]]
+
+
 def vector(direction, value):
     if direction[0] != "F":
         raise NotImplementedError("member point moments")
@@ -188,14 +195,14 @@ class FEModel3D(Surfaces, Elastic, Generators):
                        sparse=True, combo_tags=None):
         unsupported(log=log, check_statics=check_statics, combo_tags=combo_tags,
                     check_stability=not check_stability, sparse=not sparse)
-        self._static(False)
+        self._static(False, unilateral=False)
 
     def analyze_PDelta(self, log=False, check_stability=True, max_iter=30, sparse=True, combo_tags=None):
         unsupported(log=log, check_stability=not check_stability, sparse=not sparse,
                     combo_tags=combo_tags)
         self._static(True, max_iter)
 
-    def _static(self, second, max_iter=30):
+    def _static(self, second, max_iter=30, unilateral=True):
         data = self._model()
         data["activation"] = dict(max_iterations=max_iter)
         data["cases"] = [self._combine(name, factors) for name, factors in self.combos.items()]
@@ -213,6 +220,8 @@ class FEModel3D(Surfaces, Elastic, Generators):
                                 if key in v:
                                     v[key] = [x*factors[case] for x in v[key]]
                             c["loads"].append(v)
+        if not unilateral:
+            linear(data)
         if second:
             unsupported(pdelta_releases=any(any(m["releases"]) for m in data["members"]))
             data["pdelta"] = dict(tolerance=1e30, max_iterations=1)

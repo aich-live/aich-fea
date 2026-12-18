@@ -119,3 +119,19 @@ def test_named_meshes():
         item.generate()
         assert len(item.elements) == 13
     assert len(m.nodes) == 39
+
+
+def test_linear_ignores_contact():
+    def settle(method, **kw):
+        m = FEModel3D()
+        m.add_material("M", 3e7, 1.25e7, .2, 0.)
+        m.add_mat_foundation("A", 1., 12, 12, .5, "M", 1e4, **kw)
+        m.mats["A"].generate()
+        joints = {(n.X, n.Z): n for n in m.nodes.values()}
+        for (x, z), n in joints.items():
+            m.def_support(n.name, x == z == 0, False, z == 0 and x in (0, 12))
+        m.add_node_load(joints[6, 6].name, "FY", -1.)
+        getattr(m, method)()
+        return [n.DY["Combo 1"] for n in m.nodes.values()]
+    assert settle("analyze_linear") == settle("analyze_linear", compression_only=False)
+    assert settle("analyze") != settle("analyze_linear")

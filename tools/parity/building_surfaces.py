@@ -38,7 +38,7 @@ def mat(m, count):
     return centre.name, "DY"
 
 
-def compare(make, count):
+def compare(make, count, method="analyze_linear"):
     values = []
     for factory in (FEModel3D, Reference):
         start = perf_counter()
@@ -49,10 +49,10 @@ def compare(make, count):
             m.load_combos.clear()
         m.add_load_combo("Combo 1", {"Case 1": 1.})
         built = perf_counter()
-        m.analyze_linear()
+        getattr(m, method)()
         elapsed = perf_counter()-built
         values.append(getattr(m.nodes[node], field)["Combo 1"])
-        print(make.__name__, count, factory.__module__, built-start, elapsed, values[-1], flush=True)
+        print(make.__name__, count, method, factory.__module__, built-start, elapsed, values[-1], flush=True)
     error = abs(values[0]/values[1]-1)
     print("relative displacement error", error, flush=True)
     return error
@@ -61,3 +61,4 @@ def compare(make, count):
 if __name__ == "__main__":
     compare(building, 6)
     compare(mat, 60)
+    compare(mat, 40, "analyze")
