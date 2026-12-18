@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import modal, pdelta, solve
+from .elastic import Elastic
 from .member import Member
 
 DOF = "DX DY DZ RX RY RZ".split()
@@ -47,17 +48,18 @@ def split_spans(nodes, members):
             if all(abs(point[i] - a[i] - t*m.delta[i]) < 1e-10*m.L() for i in range(3)):
                 joints.append((t*m.L(), j))
         m.parts = []
-        if joints:
+        if joints and "axial_spring" not in m.data:
             i, j = m.data["nodes"]
             cuts = [(0., i), *sorted(joints), (m.L(), j)]
             for (x, a_id), (y, b_id) in zip(cuts, cuts[1:]):
                 m.split(nodes[a_id], nodes[b_id], x, y)
 
 
-class FEModel3D:
+class FEModel3D(Elastic):
     def __init__(self):
         self.nodes = {}
         self.members = {}
+        self.springs = {}
         self.materials = {}
         self.sections = {}
         self.cases = {}
@@ -80,24 +82,26 @@ class FEModel3D:
         return name
 
     def add_node(self, name, X, Y, Z):
-        node = SimpleNamespace(ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6)
+        node = SimpleNamespace(ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6,
+                               springs=[0.]*6, support_sign=[0]*6)
         for key in DOF + REACTIONS:
             setattr(node, key, {})
         return self._insert(self.nodes, name, node, "N")
 
     def add_material(self, name, E, G, nu, rho, fy=None):
-        unsupported(fy=fy is not None)
         return self._insert(self.materials, name, dict(e=E, g=G, nu=nu, density=rho), "M")
 
     def add_section(self, name, A, Iy, Iz, J):
         return self._insert(self.sections, name, dict(a=A, iy=Iy, iz=Iz, j=J), "S")
 
     def add_member(self, name, i_node, j_node, material_name, section_name, rotation=0.,
-                   tension_only=False, comp_only=False):
-        unsupported(tension_only=tension_only, comp_only=comp_only)
+                   tension_only=False, comp_only=False, shear_areas=None):
+        if i_node not in self.nodes or j_node not in self.nodes:
+            unsupported(tension_only=tension_only, comp_only=comp_only)
         ends = [self.nodes[k] for k in (i_node, j_node)]
         member = Member(len(self.members), ends, self.materials[material_name],
                         self.sections[section_name], rotation)
+        member.data.update(tension_only=tension_only, compression_only=comp_only, shear_areas=shear_areas)
         return self._insert(self.members, name, member, "M")
 
     def def_support(self, node_name, support_DX=False, support_DY=False, support_DZ=False,
@@ -161,7 +165,8 @@ class FEModel3D:
             self.add_load_combo("Combo 1", {"Case 1": 1.})
         members = list(self.members.values())
         split_spans(self.nodes.values(), members)
-        return dict(nodes=[dict(xyz=n.xyz, fixed=n.fixed) for n in self.nodes.values()],
+        return dict(nodes=[dict(xyz=n.xyz, fixed=n.fixed, springs=n.springs, support_sign=n.support_sign)
+                           for n in self.nodes.values()],
                     members=[m.data for m in members], materials=[m.material for m in members],
                     sections=[m.section for m in members])
 
@@ -173,11 +178,12 @@ class FEModel3D:
 
     def analyze_PDelta(self, log=False, check_stability=True, max_iter=30, sparse=True, combo_tags=None):
         unsupported(log=log, check_stability=not check_stability, sparse=not sparse,
-                    combo_tags=combo_tags, max_iter=max_iter != 30)
-        self._static(True)
+                    combo_tags=combo_tags)
+        self._static(True, max_iter)
 
-    def _static(self, second):
+    def _static(self, second, max_iter=30):
         data = self._model()
+        data["activation"] = dict(max_iterations=max_iter)
         data["cases"] = [self._combine(name, factors) for name, factors in self.combos.items()]
         parts = [p for m in self.members.values() for _, p in (m.parts or [(0., m)])]
         if len(parts) != len(self.members):
@@ -226,8 +232,8 @@ class FEModel3D:
         for node, row, forces in zip(self.nodes.values(), u, reactions):
             for key, v in zip(DOF, row):
                 getattr(node, key)[name] = v
-            for key, v, fixed in zip(REACTIONS, forces, node.fixed):
-                getattr(node, key)[name] = v if fixed else 0.
+            for key, v, fixed, k in zip(REACTIONS, forces, node.fixed, node.springs):
+                getattr(node, key)[name] = v if fixed or k else 0.
 
     def analyze_modal(self, num_modes=12, mass_combo_name="Combo 1", mass_direction="Y",
                       gravity=1., log=False, check_stability=True):

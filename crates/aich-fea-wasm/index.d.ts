@@ -8,15 +8,18 @@ type Load = {member: number, global?: boolean, start: number, force: Three} &
 
 export interface Model {
   analysis?: 'linear' | 'pdelta' | 'modal' | 'spectrum' | 'buckling'
-  nodes: {xyz: Three, fixed?: Flags, mass?: Six, springs?: Six}[]
+  nodes: {xyz: Three, fixed?: Flags, mass?: Six, springs?: Six, support_sign?: Six}[]
   materials: {e: number, g: number, nu: number, density: number}[]
-  sections: {a: number, iy: number, iz: number, j: number}[]
+  sections: (Section | string)[]
   members: {nodes: [number, number], material: number, section: number,
-            reference?: Three, releases?: [...Flags, ...Flags], offsets?: [number, number], roll?: number}[]
+            shear_areas?: [number, number], tension_only?: boolean, compression_only?: boolean,
+            axial_spring?: number, reference?: Three, releases?: [...Flags, ...Flags],
+            offsets?: [number, number], roll?: number}[]
   cases?: {name: string, nodal?: [number, Six][], loads?: Load[],
            gravity?: Three, enforced?: [number, number, number][]}[]
   combinations?: {name: string, factors: [number, number][]}[]
   stations?: number[]
+  activation?: {max_iterations?: number, tolerance?: number}
   pdelta?: {max_iterations: number, tolerance: number}
   combination?: number
   diaphragms?: {master: number, slaves: number[], normal: number, lump?: boolean}[]
@@ -54,3 +57,6 @@ export function solve(model: Model & {analysis: 'spectrum'}): Directional[]
 export function solve(model: Model & {analysis: 'modal'}): Mode[]
 export function solve(model: Model & {analysis?: 'linear' | 'pdelta'}): Solution[]
 export function solve(model: Model | string): Solution[] | Mode[] | BucklingMode[] | Directional[]
+
+export type Section = {a: number, iy: number, iz: number, j: number}
+export function steel(name: string): {depth: number, width: number, section: Section}

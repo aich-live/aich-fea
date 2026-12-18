@@ -3,6 +3,10 @@
 use aich_fea::{Error, Model};
 
 pub fn run(input: &str, analysis: &str) -> Result<String, String> {
+    if analysis == "steel" {
+        let shape = aich_fea::steel(input).map_err(|e| format!("{e:?}"))?;
+        return serde_json::to_string(&shape).map_err(|e| e.to_string());
+    }
     let model: Model = serde_json::from_str(input).map_err(|e| e.to_string())?;
     let error = |e: Error| serde_json::to_string(&e).unwrap();
     match analysis {

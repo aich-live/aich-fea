@@ -50,11 +50,17 @@ class Member:
         k = np.zeros((12, 12))
         for i, value in [(0, self.ea), (3, self.material["g"]*self.section["j"])]:
             k[np.ix_([i, i+6], [i, i+6])] = value/length * np.array([[1, -1], [-1, 1]])
+        if "axial_spring" in self.data:
+            k[3, 3] = k[9, 9] = k[3, 9] = k[9, 3] = 0.
+            transform = np.kron(np.eye(4), self.axes())
+            return transform.T @ k @ transform
         for i, h, ei in [(1, length, self.ei[0]), (2, -length, self.ei[1])]:
+            areas = self.data.get("shear_areas")
+            phi = 12*ei/(self.material["g"]*areas[i-1]*length**2) if areas else 0.
             idx = [i, 6-i, i+6, 12-i]
-            k[np.ix_(idx, idx)] = ei/length**3 * np.array([
-                [12, 6*h, -12, 6*h], [6*h, 4*h*h, -6*h, 2*h*h],
-                [-12, -6*h, 12, -6*h], [6*h, 2*h*h, -6*h, 4*h*h]])
+            k[np.ix_(idx, idx)] = ei/length**3/(1+phi) * np.array([
+                [12, 6*h, -12, 6*h], [6*h, (4+phi)*h*h, -6*h, (2-phi)*h*h],
+                [-12, -6*h, 12, -6*h], [6*h, (2-phi)*h*h, -6*h, (4+phi)*h*h]])
         for i in np.flatnonzero(self.data["releases"]):
             k -= np.outer(k[i], k[i])/k[i, i]
         transform = np.kron(np.eye(4), self.axes())
@@ -79,7 +85,7 @@ class Member:
         ids = self.data["nodes"]
         forces = np.array(ends).flatten()
         correction = np.zeros(2)
-        if first is not None:
+        if first is not None and forces.any() and "axial_spring" not in self.data:
             t = np.kron(np.eye(4), self.axes())
             d = t @ u[ids].flatten()
             initial = t @ first[ids].flatten()
@@ -93,6 +99,8 @@ class Member:
 
     def split(self, a, b, x, y):
         p = Member(self.index, [a, b], self.material, self.section, math.degrees(self.data["roll"]))
+        for key in ("shear_areas", "tension_only", "compression_only"):
+            p.data[key] = self.data[key]
         for i, node in enumerate([a, b]):
             if node.ID == self.data["nodes"][i]:
                 end = slice(6*i, 6*i+6)

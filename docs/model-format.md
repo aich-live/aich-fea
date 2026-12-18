@@ -145,3 +145,41 @@ The following optional fields extend the model. Indices start at zero.
   effective masses, and `srss` and `cqc` objects with peak displacements, reactions,
   local member `ends` and `base_shear`. Peaks are unsigned and need not occur together.
   Base shear combines signed modal reaction sums. Both analyses use `modes` (default 1).
+
+## Static options
+
+Linear and P-Δ solves start each case and combination fully active. An open member
+contributes zero stiffness and actions. Use nodal loads on braces since member loads
+and self-weight leave the system when their member opens. The axial test uses mean
+elastic strain on each clear segment. Do not release axial translation on a brace.
+Set exactly one of `tension_only` and `compression_only` to true for unilateral behavior.
+An optional positive `axial_spring` replaces the frame by a two-node axial stiffness
+(force per length). Keep valid material and section indices and omit member loads,
+releases and shear areas on this link. It spans interior joints.
+
+Node `support_sign` contains six integers in displacement order. Zero is bilateral.
++1 resists positive displacement and −1 resists negative displacement. Set either
+a fixed restraint or a positive spring at each signed coordinate. Use zero support
+motion there. A released support closes again if displacement crosses the seat.
+`activation` accepts `max_iterations` (default 30) and absolute `tolerance` (default
+1e-10 in force or moment units for active restraints and displacement or rotation
+units for open restraints). The cap counts solved states including the first.
+Exhaustion returns `{"ActivationLimit":{"name":"wind","iterations":30}}`.
+An unstable remaining structure gives an instability error. Eigenvalue and spectrum
+analyses assume all restraints and members engaged.
+
+Member `shear_areas` is a pair of positive effective areas in local y, z order.
+Include shear correction in the areas. The elastic stiffness, consistent force
+loads and static deflections include shear. Geometric stiffness and consistent
+mass retain the classical interpolation.
+
+### Section names
+
+Each entry of `sections` may be a property object or a string. Lookup ignores spaces
+and case. Depth follows local y. Dimensions use mm, area mm², and Iy, Iz and J mm⁴.
+For other units convert the lookup result before inserting its `section` object.
+
+- W8X10, W10X12, W12X26, W14X90, HSS4X4X1/4, HSS6X6X1/4, PIPE2STD, PIPE4STD, PIPE6STD
+- IPE100, IPE200, IPE300, HEA200, HEA300, HEB200, HEB300, UPN100, UPN200
+- CHS60.3X4, CHS114.3X5, CHS168.3X6.3, RHS100X50X5, RHS150X100X5, SHS80X80X5, SHS100X100X5
+- H200X100X5.5X8, H300X150X6.5X9

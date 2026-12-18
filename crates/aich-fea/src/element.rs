@@ -43,7 +43,7 @@ fn basis(m: &Model, e: &Member) -> Result<(Basis, f64), Error> {
     ))
 }
 
-fn stiffness(l: f64, [ea, gj, ey, ez]: [f64; 4]) -> Matrix {
+fn stiffness(l: f64, [ea, gj, ey, ez]: [f64; 4], phi: [f64; 2]) -> Matrix {
     let mut k = [[0.; 12]; 12];
     for (i, v) in [(0, ea / l), (3, gj / l)] {
         k[i][i] = v;
@@ -52,14 +52,15 @@ fn stiffness(l: f64, [ea, gj, ey, ez]: [f64; 4]) -> Matrix {
         k[i + 6][i] = -v;
     }
     for (ids, ei, sign) in [([1, 5, 7, 11], ez, 1.), ([2, 4, 8, 10], ey, -1.)] {
-        let d = ei / l;
+        let t = phi[ids[0] - 1];
+        let d = ei / l / (1. + t);
         let b = sign * 6. * d / l;
         let a = 12. * d / l / l;
         let block = [
             [a, b, -a, b],
-            [b, 4. * d, -b, 2. * d],
+            [b, (4. + t) * d, -b, (2. - t) * d],
             [-a, -b, a, -b],
-            [b, 2. * d, -b, 4. * d],
+            [b, (2. - t) * d, -b, (4. + t) * d],
         ];
         for (i, row) in ids.into_iter().zip(block) {
             for (j, v) in ids.into_iter().zip(row) {
@@ -77,6 +78,8 @@ pub struct Element {
     arms: [f64; 2],
     axes: Basis,
     pub axial: f64,
+    pub shear: [f64; 2],
+    pub phi: [f64; 2],
     polar: f64,
     k: Matrix,
     eliminated: Vec<(usize, Vector)>,
@@ -96,12 +99,28 @@ impl Element {
         let mat = &m.materials[e.material];
         let s = &m.sections[e.section];
         let rigidity = [mat.e * s.a, mat.g * s.j, mat.e * s.iy, mat.e * s.iz];
-        let mut k = stiffness(l, rigidity);
+        let shear = compliance(e, mat.g)?;
+        let (rigidity, axial) = if let Some(k) = e.axial_spring {
+            require(
+                k.is_finite() && k > 0. && e.shear_areas.is_none(),
+                "invalid axial spring",
+            )?;
+            ([k * l, 0., 0., 0.], 0.)
+        } else {
+            (rigidity, if e.inactive { 0. } else { axial })
+        };
+        let phi = from_fn(|i| 12. * rigidity[3 - i] * shear[i] / l / l);
+        let mut k = stiffness(l, rigidity, phi);
         if axial != 0. {
             geometric(&mut k, l, axial, (s.iy + s.iz) / s.a);
         }
         let eliminated = release(&mut k, e)?;
+        if e.inactive {
+            k = [[0.; 12]; 12];
+        }
         Ok(Self {
+            shear,
+            phi,
             arms: [a, -b],
             nodes: e.nodes,
             l,
@@ -254,4 +273,26 @@ fn release(k: &mut Matrix, e: &Member) -> Result<Vec<(usize, Vector)>, Error> {
         }
     }
     Ok(eliminated)
+}
+fn compliance(e: &Member, g: f64) -> Result<[f64; 2], Error> {
+    if e.axial_spring.is_some() {
+        require(
+            !e.releases.contains(&true) && e.offsets == [0.; 2],
+            "invalid spring end conditions",
+        )?;
+    }
+    if e.tension_only || e.compression_only {
+        require(
+            !e.releases[0] && !e.releases[6] && e.tension_only != e.compression_only,
+            "invalid unilateral member",
+        )?;
+    }
+    let Some(areas) = e.shear_areas else {
+        return Ok([0.; 2]);
+    };
+    require(
+        areas.iter().all(|x| x.is_finite() && *x > 0.),
+        "invalid shear areas",
+    )?;
+    Ok(areas.map(|x| 1. / (g * x)))
 }

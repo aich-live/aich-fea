@@ -35,8 +35,8 @@ global X for upward vertical members and positive global X for downward members.
   Mode shapes appear under Mode 1, Mode 2 and subsequent names. Eigenvector signs can vary.
 
 Unsupported model methods raise NotImplementedError naming the method. Unsupported options
-include fy, tension_only, comp_only, member point moments, combination tags, logging,
-statics reporting, disabling stability checks, dense solves, custom max_iter, releases in
+include member point moments, combination tags, logging,
+statics reporting, disabling stability checks, dense solves, releases in
 P-Δ and modal conversion of applied loads. Direct model mutation and plotting are outside this interface.
 
 ## Verification
@@ -61,3 +61,12 @@ The Node digest hashes the serialized single solution before JavaScript number f
 The wheel matrix tests each built abi3 wheel. Version tags beginning with v enable release
 checks. PyPI requires trusted publishing configured for the workflow and a nonempty
 PYPI_PUBLISH_ENABLED secret. npm requires NPM_TOKEN and emits provenance.
+
+## Elastic options
+
+Use `analyze()` or `analyze_PDelta()` with `max_iter` for directional members and supports.
+Pass `tension_only=True` or `comp_only=True` to `add_member` or `add_spring(name, i, j, ks)`.
+For a seat use `def_support_spring("A", "DY", 1000, "-")`. A member can take
+`shear_areas=(Asy, Asz)`. Use `add_steel_section("IPE200")` in millimetres or
+`add_steel_section(name, A, Iy, Iz, J, Zy, Zz, material_name)` in consistent units.
+Yield stress and plastic moduli have no effect on the elastic calculations.

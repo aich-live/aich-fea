@@ -20,6 +20,9 @@ fn cuts(m: &Model, e: &Member, sorted: &[Vec<usize>; 3]) -> Result<Vec<(f64, usi
     let start = list.partition_point(|&n| m.nodes[n].xyz[k] <= a[k].min(b[k]));
     let end = list.partition_point(|&n| m.nodes[n].xyz[k] < a[k].max(b[k]));
     let mut result = vec![(0., i), (el.l, j)];
+    if e.axial_spring.is_some() {
+        return Ok(result);
+    }
     for &n in &list[start..end] {
         let p = m.nodes[n].xyz;
         let t = (p[k] - a[k]) / d[k];

@@ -33,6 +33,18 @@ The library's default `parallel` feature distributes element construction and re
 64 or more members. Set `RAYON_NUM_THREADS` to size the pool. Input order determines every
 accumulation and error selection. Disable default features on the library for serial execution.
 
+## Directional restraints and section options
+
+For static cases and combinations, mark a brace with `"tension_only":true` or
+`"compression_only":true`. Set `"support_sign":[0,-1,0,0,0,0]` on a node with a Y spring
+to allow uplift. A member with `"shear_areas":[800,500]` includes shear flexibility in
+both planes. Omit the field for classical bending.
+
+Use `"sections":["IPE200","W12X26"]` for a model in millimetres. To inspect dimensions
+and elastic properties, run `echo '"IPE200"' | aich-fea-cli --analysis steel`.
+Rust, Python and WebAssembly expose `steel("IPE200")`.
+See [units, supported sizes and convergence](docs/model-format.md#static-options).
+
 ## Building analysis
 
 Collinear interior nodes split a physical member automatically. Results retain the input

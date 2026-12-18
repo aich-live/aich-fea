@@ -15,3 +15,7 @@ export function solve(model) {
   if (typeof analysis !== 'string') throw new TypeError('analysis must be a string')
   return JSON.parse(run(JSON.stringify(data), analysis))
 }
+
+export function steel(name) {
+  return JSON.parse(run(name, 'steel'))
+}

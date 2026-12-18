@@ -2,7 +2,7 @@
 // The pinned value is shared with tests/statics.rs.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {solve} from './index.js'
+import {solve, steel} from './index.js'
 import {run} from './pkg/frame.js'
 
 const model = {
@@ -65,4 +65,14 @@ test('building analyses', () => {
   const peaks = solve({...frame, analysis:'spectrum', spectrum, modes:2})
   assert.equal(peaks.length, 2)
   assert.ok(peaks[0].cqc.base_shear > 0)
+})
+
+test('catalog, shear and unilateral axial link', () => {
+  assert.equal(steel('IPE 200').depth, 200)
+  const data = structuredClone(model)
+  data.sections = ['IPE200']
+  data.members[0].shear_areas = [10, 20]
+  data.members.push({nodes:[0,1], material:0, section:0, axial_spring:50, compression_only:true})
+  data.cases[0].nodal[0][1] = [1,2,2,0,0,0]
+  assert.ok(solve(data)[0].members[1].ends.flat().every(x => x === 0))
 })

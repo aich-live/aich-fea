@@ -7,7 +7,11 @@ from ._native import run
 from .model import Case, Combination, Iteration, Load, Material, Member, Model, Node, Section
 
 __all__ = ["Case", "Combination", "Iteration", "Load", "Material", "Member", "Model", "Node",
-           "Section", "solve", "pdelta", "modal", "spectrum", "buckling"]
+           "Section", "steel", "solve", "pdelta", "modal", "spectrum", "buckling"]
+
+
+def steel(name: str) -> dict:
+    return json.loads(run(name, "steel"))
 
 
 def _solve(model: Model | dict, analysis: str) -> list[dict]:

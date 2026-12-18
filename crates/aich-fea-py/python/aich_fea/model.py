@@ -11,6 +11,7 @@ class _Position(TypedDict):
 class Node(_Position, total=False):
     fixed: list[bool]
     mass: list[float]
+    support_sign: list[int]
     springs: list[float]
 
 
@@ -35,6 +36,10 @@ class _Connection(TypedDict):
 
 
 class Member(_Connection, total=False):
+    shear_areas: tuple[float, float]
+    tension_only: bool
+    compression_only: bool
+    axial_spring: float
     reference: list[float]
     offsets: list[float]
     roll: float
@@ -77,7 +82,7 @@ class Iteration(TypedDict, total=False):
 class _Frame(TypedDict):
     nodes: list[Node]
     materials: list[Material]
-    sections: list[Section]
+    sections: list[Section | str]
     members: list[Member]
 
 
@@ -98,6 +103,7 @@ class Model(_Frame, total=False):
     cases: list[Case]
     combinations: list[Combination]
     stations: list[float]
+    activation: Iteration
     pdelta: Iteration
     modes: int
     combination: int

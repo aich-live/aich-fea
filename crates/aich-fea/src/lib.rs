@@ -1,21 +1,24 @@
-// Static and modal analysis of spatial Euler-Bernoulli frames.
+// Static and modal analysis of spatial frames.
 // Linear cases share one factorization. Geometric updates refactor per combination.
 #![forbid(unsafe_code)]
 mod building;
 use building::physical::Mesh;
 pub use building::{buckling, spectrum, BucklingMode, Directional, Peak};
+mod activation;
 mod element;
 mod loads;
 mod mass;
 mod modal;
 mod model;
 mod sparse;
+mod steel;
 use element::*;
 use loads::*;
 pub use modal::modal;
 pub use model::*;
 use sparse::Factor;
 use std::array::from_fn;
+pub use steel::{steel, Shape};
 
 fn validate(m: &Model) -> Result<(), Error> {
     require(!m.nodes.is_empty(), "missing nodes")?;
@@ -89,29 +92,10 @@ fn statics(m: &Model, second: bool) -> Result<Vec<Solution>, Error> {
     let mesh = Mesh::new(m)?;
     let m = &mesh.model;
     require(!m.cases.is_empty(), "missing cases")?;
-    let (elements, factor) = assemble(m, &vec![0.; m.members.len()])?;
-    let run = |name: &str, terms: &[(usize, f64)]| {
-        let (mut result, mut axial) = analyze(m, &elements, &factor, name, terms)?;
-        if !second {
-            return Ok(result);
-        }
-        for iteration in 1..=m.pdelta.max_iterations {
-            let (es, f) = assemble(m, &axial).map_err(|_| Error::Buckling {
-                name: name.into(),
-                iteration,
-            })?;
-            let (next, forces) = analyze(m, &es, &f, name, terms)?;
-            if converged(m, &result, &next) {
-                return Ok(next);
-            }
-            result = next;
-            axial = forces;
-        }
-        Err(Error::NonConvergence {
-            name: name.into(),
-            iterations: m.pdelta.max_iterations,
-        })
-    };
+    let initial = assemble(m, &vec![0.; m.members.len()])?;
+    let run =
+        |name: &str, terms: &[(usize, f64)]| activation::run(m, &initial, name, terms, second);
+
     let mut results = Vec::new();
     for (i, c) in m.cases.iter().enumerate() {
         results.push(run(&c.name, &[(i, 1.)])?);
@@ -148,6 +132,9 @@ fn collect_loads(
         if g != [0.; 3] {
             for (j, e) in elements.iter().enumerate() {
                 let v = &m.members[j];
+                if v.inactive || v.axial_spring.is_some() {
+                    continue;
+                }
                 let force =
                     g.map(|a| a * m.materials[v.material].density * m.sections[v.section].a);
                 let q = Load {
@@ -163,7 +150,11 @@ fn collect_loads(
         }
         for q in &m.cases[i].loads {
             require(q.member < elements.len(), "invalid load member")?;
-            loads[q.member].push(Span::new(&elements[q.member], q, k)?);
+            let v = &m.members[q.member];
+            require(v.axial_spring.is_none(), "loads on axial spring")?;
+            if !v.inactive {
+                loads[q.member].push(Span::new(&elements[q.member], q, k)?);
+            }
         }
     }
     Ok(())
@@ -182,7 +173,7 @@ fn analyze(
     let mut balance: Vec<_> = rhs.iter().map(|v| v.map(|x| -x)).collect();
     let mut data = Vec::new();
     for (e, q) in elements.iter().zip(&loads) {
-        let mut p = equivalent(e.l, q);
+        let mut p = equivalent(e, q);
         let offsets = e.condense(&mut p);
         scatter(&mut rhs, e, p);
         data.push((p, offsets));
@@ -228,7 +219,11 @@ fn recover(
     let recovered = ordered(elements.len(), |i| {
         let (e, q, (p, r)) = (&elements[i], &loads[i], data[i]);
         let (d, f) = e.recover(displacements, p, r);
-        let axial = e.rigidity[0] * (d[6] - d[0]) / e.l;
+        let axial = if m.members[i].inactive || m.members[i].axial_spring.is_some() {
+            0.
+        } else {
+            e.rigidity[0] * (d[6] - d[0]) / e.l
+        };
         let elastic = e.elastic(d, f);
         let ends = from_fn(|i| from_fn(|j| f[i * 6 + j]));
         let stations = stations

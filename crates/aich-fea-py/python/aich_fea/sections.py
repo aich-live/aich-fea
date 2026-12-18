@@ -8,6 +8,8 @@ class Segment:
     def __init__(self, member, start, end, force, moment, w, gradient):
         self.start = start
         self.h = end-start
+        areas = member.data.get("shear_areas")
+        self.flex = 1/(member.material["g"]*np.array(areas)) if areas else None
         self.ea = member.ea
         self.ei = member.ei
         self.f = force.copy()
@@ -25,6 +27,8 @@ class Segment:
     def displacement(self, x):
         bend = -self.m/2 + x*(self.f[1:]/6 + x*(self.w[1:]/24 + x*self.g[1:]/120))
         change = (self.slope*x + bend*x*x/self.ei)/(1 + self.p*x*x/(2*self.ei))
+        if self.flex is not None:
+            change -= self.integral(x)[1:]*self.flex
         return self.origin[1:] + change
 
     def advance(self):

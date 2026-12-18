@@ -111,6 +111,7 @@ fn floor_torsion() {
             m.nodes.push(Node {
                 xyz: [0., y, 0.],
                 fixed: [false, false, true, true, true, false],
+                support_sign: [0; 6],
                 springs: [s, s, 0., 0., 0., 0.],
                 mass: [s, s, 0., 0., 0., 0.],
             });

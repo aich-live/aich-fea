@@ -79,3 +79,19 @@ fn analysis_selection() {
     }
     assert!(!invoke_args(m, &["--analysis", "invalid"]).status.success());
 }
+
+#[test]
+fn catalog_round_trip() {
+    let args = ["--analysis", "steel"];
+    let out = invoke_args(Value::from("IPE 200"), &args);
+    assert!(out.status.success());
+    let shape: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(shape["depth"], 200.);
+    let mut m = example();
+    m["sections"][0] = Value::from("IPE200");
+    let named = invoke(m.clone());
+    assert!(named.status.success());
+    m["sections"][0] = shape["section"].clone();
+    assert_eq!(named.stdout, invoke(m).stdout);
+    assert!(!invoke_args(Value::from("missing"), &args).status.success());
+}

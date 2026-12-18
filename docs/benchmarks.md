@@ -75,12 +75,15 @@ took 660 of 1,765 ms on one worker and 677 of 1,813 ms on eight (37% each).
 
 Run `python tools/parity/dynamics.py target/release/aich-fea-cli` after a release build.
 One wall-clock sample per size includes process startup, JSON parsing and output.
-Independent fixed-base columns give six free coordinates per tip. Two softer columns
-separate the first two modes. Spectrum timing includes one direction and both combination
-rules. This measures a sparse block-diagonal system. Connected grids can incur more fill.
+The connected 5 × 5 grids use the linear generator with 1, 5, 20, 80 and 332 storeys.
+Counts include the fixed base. Both analyses request two modes with eight workers
+(`RAYON_NUM_THREADS=8`). The spectrum applies unit acceleration along Z with 5% damping
+and computes both combination rules. Model generation is excluded.
 
-| Free coordinates | Buckling (s) | Spectrum (s) |
+| Total DOF | Buckling (s) | Spectrum (s) |
 | ---: | ---: | ---: |
-| 600 | 0.0137 | 0.0116 |
-| 6,000 | 0.1121 | 0.1216 |
-| 49,998 | 1.5662 | 1.5131 |
+| 300 | 0.0115 | 0.0105 |
+| 900 | 0.1028 | 0.0419 |
+| 3,150 | 0.7602 | 0.1971 |
+| 12,150 | 8.6718 | 1.2096 |
+| 49,950 | 71.5162 | 5.1326 |

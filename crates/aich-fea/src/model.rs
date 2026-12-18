@@ -9,10 +9,13 @@ pub type Three = [f64; 3];
 pub struct Model {
     pub nodes: Vec<Node>,
     pub materials: Vec<Material>,
+    #[serde(deserialize_with = "crate::steel::sections")]
     pub sections: Vec<Section>,
     pub members: Vec<Member>,
     #[serde(default)]
     pub pdelta: Iteration,
+    #[serde(default)]
+    pub activation: Iteration,
     #[serde(default)]
     pub modes: Option<usize>,
     #[serde(default)]
@@ -39,6 +42,8 @@ pub struct Node {
     pub mass: Six,
     #[serde(default)]
     pub springs: Six,
+    #[serde(default)]
+    pub support_sign: [i8; 6],
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -72,6 +77,14 @@ pub struct Member {
     pub offsets: [f64; 2],
     #[serde(default)]
     pub releases: [bool; 12],
+    pub axial_spring: Option<f64>,
+    pub shear_areas: Option<[f64; 2]>,
+    #[serde(default)]
+    pub tension_only: bool,
+    #[serde(default)]
+    pub compression_only: bool,
+    #[serde(skip)]
+    pub inactive: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -135,6 +148,7 @@ pub struct Station {
 #[derive(Debug, Serialize, PartialEq)]
 pub enum Error {
     Invalid(String),
+    ActivationLimit { name: String, iterations: usize },
     NoCompression { name: String },
     Buckling { name: String, iteration: usize },
     NonConvergence { name: String, iterations: usize },

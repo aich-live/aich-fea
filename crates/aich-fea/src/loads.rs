@@ -78,7 +78,8 @@ fn moments(x: f64, loads: &[Span]) -> [Three; 4] {
     }
     sum
 }
-pub fn equivalent(l: f64, loads: &[Span]) -> Vector {
+pub fn equivalent(e: &Element, loads: &[Span]) -> Vector {
+    let l = e.l;
     let [a, b, c, d] = moments(l, loads);
     let mut p = [0.; 12];
     p[0] = b[0] / l;
@@ -90,6 +91,14 @@ pub fn equivalent(l: f64, loads: &[Span]) -> Vector {
         p[6 + i] = a[i] - p[i];
         p[j] = s * (second - third);
         p[6 + j] = s * (-b[i] + 2. * second - third);
+        let t = e.phi[i - 1];
+        if t > 0. {
+            let delta = (b[i] / l - p[i]) * t / (1. + t);
+            p[i] += delta;
+            p[i + 6] -= delta;
+            p[j] += s * delta * l / 2.;
+            p[j + 6] += s * delta * l / 2.;
+        }
     }
     p
 }
@@ -113,7 +122,15 @@ pub fn station(
     ];
     let f = elastic;
     let bend = |i: usize, j: usize, s: f64, ei: f64| {
-        d[i] + s * x * d[j] + ((x * f[i] - 3. * s * f[j]) * x * x + h[i]) / (6. * ei)
+        if ei == 0. {
+            return d[i] + (d[i + 6] - d[i]) * x / e.l;
+        }
+        let v = d[i] + s * x * d[j] + ((x * f[i] - 3. * s * f[j]) * x * x + h[i]) / (6. * ei);
+        if e.shear[i - 1] == 0. {
+            v
+        } else {
+            v - (x * f[i] + b[i]) * e.shear[i - 1]
+        }
     };
     let deflection = [
         d[0] - (x * f[0] + b[0]) / ea,

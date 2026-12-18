@@ -9,7 +9,7 @@ All element and solver routines are independently implemented.
 - The prismatic element superposes axial EA/L, Saint-Venant torsion GJ/L and two Euler-Bernoulli
   bending planes. Integration of the curvature products of cubic Hermite basis functions gives
   12EI/L³, 6EI/L², 4EI/L and 2EI/L. Positive y slope is rotation about z. Positive z slope is
-  negative rotation about y. Shear deformation and warping are omitted.
+  negative rotation about y. The default omits shear deformation and warping.
 - Consistent loads follow virtual work with linear axial and cubic transverse interpolation.
   For each force component use moments Wj = integral of (x-t)^j q(t) dt up to the cut,
   j from 0 to 3. Point forces contribute P(x-a)^j. Expand around the loaded interval's right
@@ -84,3 +84,33 @@ Each mass-normalized mode contributes MφΓSa. The equal-damping correlation fol
 For frequency ratio r ≤ 1 and damping ζ the coefficient is
 8ζ²(1+r)r^(3/2) / ((1−r²)² + 4ζ²r(1+r)²). CQC takes the square root of the quadratic
 form in signed modal responses. SRSS uses identity correlation.
+
+## Shear flexibility and unilateral constraints
+
+See *Theory of Elastic Stability*, second edition, and *Finite Element Procedures*,
+chapters on beam elements and nonlinear analysis. The two-field beam follows
+*On the correction for shear of the differential equation for transverse
+vibrations of prismatic bars* (1921), DOI 10.1080/14786442108636264.
+In each plane let t = 12EI/(GAs L²). Divide the bending block by 1+t and
+replace rotational coefficients 4 and 2 by 4+t and 2−t. The left force
+shape becomes the weighted mean of the cubic and linear shapes with weights
+1 and t. Equilibrium and constant end rotation add half the corresponding
+force change times length to each slope load. Integrating V/(GAs) adds the
+shear displacement. The active set enforces the sign of extension on links
+and the complementary reaction and gap conditions on supports.
+
+## Elastic section facts
+
+The small selection in `steel.rs` records individual dimensional and elastic
+facts. No database files, table layouts or explanatory text are incorporated.
+
+- W and square HSS use the 16th edition steel construction manual, part 1,
+  wide flange and square hollow shape tables. Convert inches by 25.4 exactly.
+  Standard pipe dimensions follow B36.10M, standard weight column.
+- IPE, HE A, HE B and UPN use EN 10365:2017 series dimensions and the corresponding
+  2018 European sections and merchant bars profile tables for section properties.
+- Hot finished CHS, RHS and SHS use EN 10210-2:2006, annex B. For both circular
+  families calculate A and I by subtracting the inner circle and use J = 2I.
+- H uses JIS G 3192 H-section dimensions and section properties for the indicated
+  nominal sizes. J is a thin plate estimate Σbt³/3 using the clear web height,
+  neglecting fillets. It is approximate.

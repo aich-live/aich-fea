@@ -6,18 +6,22 @@ use std::{io, process::ExitCode};
 
 fn run() -> Result<(), Error> {
     let invalid = |e: serde_json::Error| Error::Invalid(e.to_string());
-    let m: Model = serde_json::from_reader(io::stdin().lock()).map_err(invalid)?;
     let args: Vec<_> = std::env::args().skip(1).collect();
     let analysis = match args.as_slice() {
         [] => "linear",
         [flag, value] if flag == "--analysis" => value,
         _ => {
             return Err(Error::Invalid(
-                "expected --analysis linear|pdelta|modal|buckling|spectrum".into(),
+                "expected --analysis linear|pdelta|modal|buckling|spectrum|steel".into(),
             ))
         }
     };
     let out = io::stdout().lock();
+    if analysis == "steel" {
+        let name: String = serde_json::from_reader(io::stdin().lock()).map_err(invalid)?;
+        return serde_json::to_writer(out, &aich_fea::steel(&name)?).map_err(invalid);
+    }
+    let m: Model = serde_json::from_reader(io::stdin().lock()).map_err(invalid)?;
     match analysis {
         "linear" => serde_json::to_writer(out, &aich_fea::solve(&m)?),
         "pdelta" => serde_json::to_writer(out, &aich_fea::pdelta(&m)?),
