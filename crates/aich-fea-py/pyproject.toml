@@ -1,0 +1,16 @@
+# Stable ABI wheel with Python adapters.
+# The native interface only needs the standard library.
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "aich-fea"
+requires-python = ">=3.10"
+dynamic = ["version"]
+license = "MIT OR Apache-2.0"
+dependencies = ["numpy>=1.23"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "aich_fea._native"

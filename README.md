@@ -30,3 +30,93 @@ structure. The CLI reads n from the optional `modes` field. Use consistent mass 
 The library's default `parallel` feature distributes element construction and recovery for
 64 or more members. Set `RAYON_NUM_THREADS` to size the pool. Input order determines every
 accumulation and error selection. Disable default features on the library for serial execution.
+
+## Rust
+
+From a sibling crate, run `cargo add aich-fea --path ../aich-fea/crates/aich-fea`
+and `cargo add serde_json`. For example, with the [sample input](docs/model-format.md) in
+`model.json`, read the first case's tip displacement in global Y.
+
+```rust
+fn main() {
+    let m: aich_fea::Model = serde_json::from_str(include_str!("../model.json")).unwrap();
+    let cases = aich_fea::solve(&m).unwrap();
+    println!("{}", cases[0].displacements[1][1]);
+}
+```
+
+## Python 3.10+
+
+Install with `python -m pip install aich-fea` or build from this checkout with
+`python -m pip install ./crates/aich-fea-py`. The stable ABI extension accepts dictionaries.
+Typed constructors include Model, Node, Material, Section, Member, Case, Load and Combination.
+
+```python
+import json
+from pathlib import Path
+from aich_fea import Model, solve, pdelta, modal
+
+model = Model(**json.loads(Path("model.json").read_text()))
+print(solve(model)[0]["displacements"][1][1])
+print(pdelta(model)[0]["reactions"])
+print(modal(model, 2)[0]["frequency"])
+```
+
+### PyNite-compatible API
+
+Replace `from Pynite import FEModel3D` in [the timed example](examples/cantilever.py)
+with the import below. The facade runs without PyNite.
+
+```python
+from aich_fea.compat import FEModel3D
+
+frame = FEModel3D()
+frame.add_node("a", 0, 0, 0)
+frame.add_node("b", 2, 0, 0)
+frame.def_support("a", *([True] * 6))
+frame.add_material("m", 210e6, 81e6, .2963, 78)
+frame.add_section("s", .01, 7e-5, 9e-5, 5e-5)
+frame.add_member("beam", "a", "b", "m", "s", rotation=15)
+frame.add_node_load("b", "FY", -10)
+frame.analyze_linear()
+print(frame.nodes["b"].DY["Combo 1"], frame.members["beam"].moment("Mz", 1))
+```
+
+See [compatibility and verification](docs/bindings.md) for the supported subset and sign conventions.
+
+## JavaScript and TypeScript
+
+Install with `npm install aich-fea`. Import the ES module in Node 22+ or in a browser with
+a module resolver. The module initializes once at import. Each solve is synchronous.
+
+```js
+import {solve} from 'aich-fea'
+import {readFile} from 'node:fs/promises'
+
+const text = await readFile('model.json', 'utf8')
+console.log(solve(text)[0].displacements[1][1])
+console.log(solve({...JSON.parse(text), analysis: 'modal', modes: 2})[0].frequency)
+```
+
+Pass the [frame JSON](docs/model-format.md) as an object or string. The optional top-level
+`analysis` selects `linear` (default), `pdelta` or `modal`. Results are arrays of Solution
+or Mode records. Invalid inputs throw. For a browser example, build the package, serve the
+repository root over HTTP and open [examples/web/](examples/web/index.html). A module worker
+keeps the single-threaded solve off the page's UI thread.
+
+## Linear building timings
+
+Seconds per generated five-by-five building, one observation per entry, single numerical thread.
+Python includes construction and analysis. WASM starts with the generated object and includes
+JSON conversion and result recovery. Imports, module initialization and model generation are
+excluded. First calls include lazy setup. Run `python tools/parity/bindings.py` with the wheel,
+PyNiteFEA 3.2.0 and built WASM module. See [grid details and CLI timings](docs/benchmarks.md).
+
+| Storeys | PyNite 3.2.0 | Python facade | WASM |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.1542 | 0.0057 | 0.0084 |
+| 5 | 0.1813 | 0.0233 | 0.0306 |
+| 10 | 0.3806 | 0.0429 | 0.0421 |
+| 20 | 0.9190 | 0.1296 | 0.0794 |
+| 40 | 2.4712 | 0.1899 | 0.1322 |
+| 80 | 8.0417 | 0.4073 | 0.3477 |

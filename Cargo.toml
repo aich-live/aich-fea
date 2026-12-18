@@ -1,7 +1,7 @@
 # Frame analysis and JSON interface.
 # Share the serialization contract across crates.
 [workspace]
-members = ["crates/aich-fea", "crates/aich-fea-cli"]
+members = ["crates/aich-fea", "crates/aich-fea-cli", "crates/aich-fea-py", "crates/aich-fea-wasm"]
 resolver = "2"
 
 [workspace.package]

@@ -1,0 +1,13 @@
+{
+  "name": "aich-fea",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": {".": {"types": "./index.d.ts", "default": "./index.js"}},
+  "files": ["index.js", "index.d.ts", "pkg/frame.js", "pkg/frame_bg.wasm"],
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "build": "cargo build --release --target wasm32-unknown-unknown -p aich-fea-wasm && node build.js",
+    "test": "node --test test.js"
+  }
+}

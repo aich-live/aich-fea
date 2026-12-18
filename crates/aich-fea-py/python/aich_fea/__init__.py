@@ -1,0 +1,26 @@
+"""Solve Rust frame models represented by dictionaries.
+All arrays and indices follow the public JSON schema.
+"""
+import json
+
+from ._native import run
+from .model import Case, Combination, Iteration, Load, Material, Member, Model, Node, Section
+
+__all__ = ["Case", "Combination", "Iteration", "Load", "Material", "Member", "Model", "Node",
+           "Section", "solve", "pdelta", "modal"]
+
+
+def _solve(model: Model | dict, analysis: str) -> list[dict]:
+    return json.loads(run(json.dumps(model, allow_nan=False), analysis))
+
+
+def solve(model: Model | dict) -> list[dict]:
+    return _solve(model, "linear")
+
+
+def pdelta(model: Model | dict) -> list[dict]:
+    return _solve(model, "pdelta")
+
+
+def modal(model: Model | dict, n: int = 1) -> list[dict]:
+    return _solve(dict(model, modes=n), "modal")

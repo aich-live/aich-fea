@@ -1,0 +1,59 @@
+// Compare unmodified Rust serialization before JS normalizes negative zero.
+// The pinned value is shared with tests/statics.rs.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {solve} from './index.js'
+import {run} from './pkg/frame.js'
+
+const model = {
+  nodes: [{xyz:[0,0,0], fixed:Array(6).fill(true)}, {xyz:[1,2,2]}],
+  members: [{nodes:[0,1], material:0, section:0, roll:0.37}],
+  materials: [{e:12,g:6,nu:0,density:1}],
+  sections: [{a:2,iy:2,iz:1,j:2}],
+  cases: [{name:'load', nodal:[[1,[1,2,3,4,5,6]]]}]
+}
+
+test('native digest', () => {
+  const raw = run(JSON.stringify(model), 'linear')
+  assert.deepEqual(solve({...model, analysis:'linear'}), JSON.parse(raw))
+  let h = 0xcbf29ce484222325n
+  for (const b of Buffer.from(raw.slice(1,-1))) {
+    h = BigInt.asUintN(64, (h ^ BigInt(b)) * 1099511628211n)
+  }
+  assert.equal(h, 8933975379453706526n)
+})
+
+test('string, geometric and modal', () => {
+  const [mode] = solve(JSON.stringify({...model, analysis:'modal'}))
+  assert.ok(mode.frequency > 0)
+  const [result] = solve({...model, analysis:'pdelta', cases:[{name:'zero'}]})
+  assert.equal(result.name, 'zero')
+})
+
+test('invalid inputs', () => {
+  assert.throws(() => solve({...model, analysis:'unknown'}), /unknown analysis/)
+  assert.throws(() => solve({}))
+})
+
+test('example worker can solve twice without reinitialization', async () => {
+  const {Worker} = await import('node:worker_threads')
+  const {once} = await import('node:events')
+  const example = new URL('../../examples/web/worker.js', import.meta.url)
+  const bridge = `
+    import {parentPort} from 'node:worker_threads'
+    globalThis.onmessage = null
+    globalThis.postMessage = value => parentPort.postMessage(value)
+    await import('${example.href}')
+    parentPort.on('message', data => onmessage({data}))
+  `
+  const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(bridge)))
+  try {
+    for (const input of [model, JSON.stringify(model)]) {
+      worker.postMessage(input)
+      const [output] = await once(worker, 'message')
+      assert.deepEqual(output, solve(model))
+    }
+  } finally {
+    await worker.terminate()
+  }
+})

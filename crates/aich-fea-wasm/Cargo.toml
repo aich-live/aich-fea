@@ -1,0 +1,15 @@
+# Language adapter for frame analysis.
+# Keep the core independent of the runtime.
+[package]
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+name = "aich-fea-wasm"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+aich-fea = { path = "../aich-fea", default-features = false }
+serde_json.workspace = true
+wasm-bindgen = "=0.2.105"

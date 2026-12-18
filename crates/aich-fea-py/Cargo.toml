@@ -1,0 +1,16 @@
+# Language adapter for frame analysis.
+# Keep the core independent of the runtime.
+[package]
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+name = "aich-fea-py"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+aich-fea = { path = "../aich-fea" }
+serde_json.workspace = true
+pyo3 = { version = "0.26", features = ["abi3-py310", "extension-module"] }

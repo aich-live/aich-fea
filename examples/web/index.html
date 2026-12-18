@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Frame analysis</title>
+<style>
+body { max-width: 52rem; margin: 3rem auto; font: 16px system-ui }
+textarea, pre { width: 100%; overflow: auto; padding: 1rem; background: #f3f7fa }
+button { margin-top: 1rem; padding: .6rem 2rem }
+</style>
+<h1>Frame analysis</h1>
+<label for="model">Model JSON</label>
+<textarea id="model" rows="12">{
+  "analysis":"linear",
+  "nodes":[{"xyz":[0,0,0],"fixed":[true,true,true,true,true,true]},{"xyz":[2,0,0]}],
+  "members":[{"nodes":[0,1],"material":0,"section":0}],
+  "materials":[{"e":210000000,"g":81000000,"nu":0.2963,"density":7850}],
+  "sections":[{"a":0.01,"iy":0.00007,"iz":0.00009,"j":0.00005}],
+  "cases":[{"name":"tip","nodal":[[1,[0,-10,0,0,0,0]]]}]
+}</textarea>
+<button>Run in worker</button>
+<pre aria-live="polite"></pre>
+<script type="module">
+const worker = new Worker('./worker.js', {type:'module'})
+const result = document.querySelector('pre')
+worker.onmessage = ({data}) => { result.textContent = JSON.stringify(data, null, 2) }
+worker.onerror = event => { result.textContent = event.message }
+document.querySelector('button').onclick = () => worker.postMessage(document.querySelector('textarea').value)
+</script>
+</html>

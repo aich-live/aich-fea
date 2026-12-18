@@ -1,0 +1,223 @@
+"""Named frame construction and result dictionaries.
+Use consistent force and length units, with member rotation in degrees.
+"""
+from bisect import bisect_left, bisect_right
+from types import SimpleNamespace
+
+import numpy as np
+
+from . import modal, pdelta, solve
+from .member import Member
+
+DOF = "DX DY DZ RX RY RZ".split()
+FORCES = "FX FY FZ MX MY MZ".split()
+REACTIONS = ["Rxn" + key for key in FORCES]
+
+
+def unsupported(**options):
+    for name, enabled in options.items():
+        if enabled:
+            raise NotImplementedError(name)
+
+
+def vector(direction, value):
+    if direction[0] != "F":
+        raise NotImplementedError("member point moments")
+    values = [0.] * 3
+    values["XYZ".index(direction[1].upper())] = value
+    return values
+
+
+def check_spans(nodes, members):
+    """Reject intermediate joints before treating each physical member as one element."""
+    positions = [node.xyz for node in nodes]
+    ordered = [sorted((xyz[i], j) for j, xyz in enumerate(positions)) for i in range(3)]
+    for m in members:
+        a, b = (positions[i] for i in m.data["nodes"])
+        axis = int(np.argmax(np.abs(m.delta)))
+        low, high = sorted((a[axis], b[axis]))
+        rows = ordered[axis]
+        first = bisect_right(rows, (low, len(nodes)))
+        last = bisect_left(rows, (high, -1))
+        for value, j in rows[first:last]:
+            point = positions[j]
+            t = (value-a[axis])/m.delta[axis]
+            if all(abs(point[i] - a[i] - t*m.delta[i]) < 1e-10*m.L() for i in range(3)):
+                raise NotImplementedError("automatic member subdivision")
+
+
+class FEModel3D:
+    def __init__(self):
+        self.nodes = {}
+        self.members = {}
+        self.materials = {}
+        self.sections = {}
+        self.cases = {}
+        self.combos = {}
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        raise NotImplementedError(name)
+
+    def _insert(self, collection, name, item, prefix):
+        if not name:
+            index = len(collection)
+            while prefix + str(index) in collection:
+                index += 1
+            name = prefix + str(index)
+        if name in collection:
+            raise NameError(name)
+        collection[name] = item
+        return name
+
+    def add_node(self, name, X, Y, Z):
+        node = SimpleNamespace(ID=len(self.nodes), xyz=[X, Y, Z], fixed=[False]*6)
+        for key in DOF + REACTIONS:
+            setattr(node, key, {})
+        return self._insert(self.nodes, name, node, "N")
+
+    def add_material(self, name, E, G, nu, rho, fy=None):
+        unsupported(fy=fy is not None)
+        return self._insert(self.materials, name, dict(e=E, g=G, nu=nu, density=rho), "M")
+
+    def add_section(self, name, A, Iy, Iz, J):
+        return self._insert(self.sections, name, dict(a=A, iy=Iy, iz=Iz, j=J), "S")
+
+    def add_member(self, name, i_node, j_node, material_name, section_name, rotation=0.,
+                   tension_only=False, comp_only=False):
+        unsupported(tension_only=tension_only, comp_only=comp_only)
+        ends = [self.nodes[k] for k in (i_node, j_node)]
+        member = Member(len(self.members), ends, self.materials[material_name],
+                        self.sections[section_name], rotation)
+        return self._insert(self.members, name, member, "M")
+
+    def def_support(self, node_name, support_DX=False, support_DY=False, support_DZ=False,
+                    support_RX=False, support_RY=False, support_RZ=False):
+        flags = [support_DX, support_DY, support_DZ, support_RX, support_RY, support_RZ]
+        self.nodes[node_name].fixed = list(map(bool, flags))
+
+    def def_releases(self, member_name, Dxi=False, Dyi=False, Dzi=False, Rxi=False, Ryi=False,
+                     Rzi=False, Dxj=False, Dyj=False, Dzj=False, Rxj=False, Ryj=False, Rzj=False):
+        flags = [Dxi, Dyi, Dzi, Rxi, Ryi, Rzi, Dxj, Dyj, Dzj, Rxj, Ryj, Rzj]
+        self.members[member_name].data["releases"] = list(map(bool, flags))
+
+    def _case(self, case):
+        return self.cases.setdefault(case, dict(name=case, nodal=[], loads=[]))
+
+    def add_node_load(self, node_name, direction, P, case="Case 1"):
+        values = [0.] * 6
+        values[FORCES.index(direction)] = P
+        self._case(case)["nodal"].append([self.nodes[node_name].ID, values])
+
+    def _load(self, name, direction, value, start, case, **extra):
+        member = self.members[name]
+        load = dict(member=member.index, start=start, force=vector(direction, value), **extra)
+        load["global"] = direction.isupper()
+        member.loads.append((case, load))
+        self._case(case)["loads"].append(load)
+
+    def add_member_pt_load(self, member_name, direction, P, x, case="Case 1"):
+        self._load(member_name, direction, P, x, case)
+
+    def add_member_dist_load(self, member_name, direction, w1, w2, x1=None, x2=None,
+                             case="Case 1", self_weight=False):
+        member = self.members[member_name]
+        end = member.L() if x2 is None else x2
+        self._load(member_name, direction, w1, x1 or 0., case, end=end, end_force=vector(direction, w2))
+        if self_weight:
+            member.weights.append(case)
+
+    def add_member_self_weight(self, global_direction, factor, case="Case 1"):
+        for name, member in self.members.items():
+            w = factor * member.material["density"] * member.section["a"]
+            self.add_member_dist_load(name, global_direction, w, w, case=case, self_weight=True)
+
+    def add_load_combo(self, name, factors, combo_tags=None):
+        unsupported(combo_tags=combo_tags)
+        self.combos[name] = factors.copy()
+
+    def _model(self):
+        for m in self.members.values():
+            m.results.clear()
+        for n in self.nodes.values():
+            for key in DOF + REACTIONS:
+                getattr(n, key).clear()
+        if not self.combos:
+            self.add_load_combo("Combo 1", {"Case 1": 1.})
+        members = list(self.members.values())
+        check_spans(self.nodes.values(), members)
+        return dict(nodes=[dict(xyz=n.xyz, fixed=n.fixed) for n in self.nodes.values()],
+                    members=[m.data for m in members], materials=[m.material for m in members],
+                    sections=[m.section for m in members])
+
+    def analyze_linear(self, log=False, check_stability=True, check_statics=False,
+                       sparse=True, combo_tags=None):
+        unsupported(log=log, check_statics=check_statics, combo_tags=combo_tags,
+                    check_stability=not check_stability, sparse=not sparse)
+        self._static(False)
+
+    def analyze_PDelta(self, log=False, check_stability=True, max_iter=30, sparse=True, combo_tags=None):
+        unsupported(log=log, check_stability=not check_stability, sparse=not sparse,
+                    combo_tags=combo_tags, max_iter=max_iter != 30)
+        self._static(True)
+
+    def _static(self, second):
+        data = self._model()
+        data["cases"] = [self._combine(name, factors) for name, factors in self.combos.items()]
+        if second:
+            unsupported(pdelta_releases=any(any(m["releases"]) for m in data["members"]))
+            data["pdelta"] = dict(tolerance=1e30, max_iterations=1)
+        initial = iter(solve(data)) if second else None
+        for result in (pdelta if second else solve)(data):
+            name = result["name"]
+            u = np.array(result["displacements"])
+            reactions = np.array(result["reactions"])
+            first = np.array(next(initial)["displacements"]) if second else None
+            for member, r in zip(self.members.values(), result["members"]):
+                member.store(name, self.combos[name], u, r["ends"], first, reactions)
+            self._store(name, u, reactions)
+
+    def _combine(self, name, factors):
+        nodal, loads = [], []
+        for case, k in factors.items():
+            source = self._case(case)
+            for index, force in source["nodal"]:
+                nodal.append([index, [k*v for v in force]])
+            for load in source["loads"]:
+                scaled = load.copy()
+                for key in ("force", "end_force"):
+                    if key in load:
+                        scaled[key] = [k*v for v in load[key]]
+                loads.append(scaled)
+        return dict(name=name, nodal=nodal, loads=loads)
+
+    def _store(self, name, u, reactions):
+        for node, row, forces in zip(self.nodes.values(), u, reactions):
+            for key, v in zip(DOF, row):
+                getattr(node, key)[name] = v
+            for key, v, fixed in zip(REACTIONS, forces, node.fixed):
+                getattr(node, key)[name] = v if fixed else 0.
+
+    def analyze_modal(self, num_modes=12, mass_combo_name="Combo 1", mass_direction="Y",
+                      gravity=1., log=False, check_stability=True):
+        unsupported(log=log, check_stability=not check_stability)
+        data = self._model()
+        if gravity <= 0:
+            raise ValueError("gravity must be positive")
+        if mass_direction not in ("X", "Y", "Z"):
+            raise ValueError("invalid mass_direction")
+        factors = self.combos[mass_combo_name]
+        for case in factors:
+            unsupported(modal_nodal_loads=self._case(case)["nodal"])
+        data["materials"] = []
+        for m in self.members.values():
+            selected = [c for c, _ in m.loads if c in factors]
+            weights = [c for c in m.weights if c in factors]
+            unsupported(modal_applied_loads=sorted(selected) != sorted(weights))
+            density = m.material["density"] * sum(factors[c] for c in weights) / gravity
+            data["materials"].append(dict(m.material, density=density))
+        modes = modal(data, num_modes)
+        self.frequencies = np.array([mode["frequency"] for mode in modes])
+        for i, mode in enumerate(modes, 1):
+            self._store(f"Mode {i}", mode["shape"], np.zeros_like(mode["shape"]))

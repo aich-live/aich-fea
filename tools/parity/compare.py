@@ -12,8 +12,7 @@ from Pynite import FEModel3D
 from models import building
 
 
-def reference(data, analysis="linear"):
-    m = FEModel3D()
+def populate(data, m):
     mat, sec = data["materials"][0], data["sections"][0]
     m.add_material("M", mat["e"], mat["g"], mat["nu"], mat["density"])
     m.add_section("S", sec["a"], sec["iy"], sec["iz"], sec["j"])
@@ -35,6 +34,11 @@ def reference(data, analysis="linear"):
             else:
                 m.add_member_pt_load(*args, q["start"], case["name"])
     m.add_load_combo("C", {case["name"]: 1})
+    return m
+
+
+def reference(data, analysis="linear", factory=FEModel3D):
+    m = populate(data, factory())
     if analysis == "modal":
         m.add_member_self_weight("FY", -1, "weight")
         m.add_load_combo("mass", {"weight": 1})
