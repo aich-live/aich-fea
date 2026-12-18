@@ -83,10 +83,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
 
     def _insert(self, collection, name, item, prefix):
         if not name:
-            index = len(collection)
-            while prefix + str(index) in collection:
-                index += 1
-            name = prefix + str(index)
+            name = self.unique_name(collection, prefix)
         if name in collection:
             raise NameError(name)
         collection[name] = item
@@ -105,7 +102,9 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         return node.name
 
     def add_material(self, name, E, G, nu, rho, fy=None):
-        return self._insert(self.materials, name, dict(e=E, g=G, nu=nu, density=rho), "M")
+        material = Combo(e=E, g=G, nu=nu, density=rho)
+        material.fy, material.E, material.G, material.rho = fy, E, G, rho
+        return self._insert(self.materials, name, material, "M")
 
     def add_section(self, name, A, Iy, Iz, J):
         return self._insert(self.sections, name, dict(a=A, iy=Iy, iz=Iz, j=J), "S")
@@ -202,7 +201,8 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         return dict(nodes=[dict(xyz=n.xyz, fixed=n.fixed, springs=n.springs, support_sign=n.support_sign)
                            for n in self.nodes.values()],
                     members=[m.data for m in members],
-                    materials=[m.material for m in members + self._surfaces],
+                    materials=[dict(m.material, nu=0.) for m in members] +
+                              [s.material for s in self._surfaces],
                     shells=[dict(s.data, material=len(members)+i) for i, s in enumerate(self._surfaces)],
                     queries=self._queries, diaphragms=self.diaphragms,
                     sections=[m.section for m in members])
@@ -252,7 +252,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
             reactions = np.array(result["reactions"])
             first = np.array(next(initial)["displacements"]) if second else None
             for member, r in zip(parts, result["members"]):
-                member.active[name] = not r.get("inactive", False)
+                member.active[name] = member.is_active(u, r["ends"], unilateral)
                 member.store(name, self.combos[name], u, r["ends"], first, reactions)
             for item, samples in zip(self._surfaces, result.get("shells", [])):
                 item.results[name] = samples

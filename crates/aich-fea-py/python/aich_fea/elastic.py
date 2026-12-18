@@ -141,3 +141,18 @@ class Elastic:
         total[3:] += np.cross(points, reactions[:, :3]).sum(axis=0)
         print("Statics check", name, "FX FY FZ MX MY MZ")
         print("Applied", applied, "Reactions", total)
+
+    def Ke(self, combo_name="Combo 1", log=False, check_stability=True, sparse=True):
+        import numpy as np
+        if self._surfaces:
+            raise NotImplementedError("surface matrix export")
+        k = np.diag(np.array([n.springs for n in self.nodes.values()], dtype=float).flatten())
+        for m in self.members.values():
+            for _, part in m.parts or [(0., m)]:
+                if part.active.get(combo_name, True):
+                    ids = [6*n+i for n in part.data["nodes"] for i in range(6)]
+                    k[np.ix_(ids, ids)] += part.Ke()
+        if sparse:
+            from scipy.sparse import coo_matrix
+            return coo_matrix(k)
+        return k

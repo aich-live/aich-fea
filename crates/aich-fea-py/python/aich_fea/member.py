@@ -37,6 +37,14 @@ class Member:
             raise AttributeError(name)
         raise NotImplementedError(name)
 
+    def is_active(self, u, ends, unilateral):
+        if not unilateral or np.any(ends):
+            return True
+        a, b = u[self.data["nodes"], :3]
+        change = (b-a) @ self.delta
+        return not ((self.data["tension_only"] and change < 0) or
+                    (self.data["compression_only"] and change > 0))
+
     def L(self):
         return self.length
 
@@ -134,9 +142,7 @@ class Member:
             return Slack(self, name)
         result = self.results[name]
         if isinstance(result, tuple):
-            if not self.active.get(name, True):
-            return Slack(self, name)
-        result = self.results[name] = Diagram(self, *result)
+            result = self.results[name] = Diagram(self, *result)
         return result
 
     def T(self):
