@@ -60,7 +60,9 @@ class Elastic:
                 continue
             cuts = {0.: m.i_node, m.L(): m.j_node}
             cuts.update({x: p.i_node for x, p in m.parts})
-            for case, x, moment in m.moments:
+            for case, x, moment, global_axes in m.moments:
+                if not global_axes:
+                    moment = m.axes().T @ moment
                 if not 0 <= x <= m.L():
                     raise ValueError("moment outside member")
                 key = next((v for v in cuts if abs(x-v) < 1e-10*m.L()), None)

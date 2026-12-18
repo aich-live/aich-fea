@@ -151,7 +151,7 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         if direction in ("Mx", "My", "Mz", "MX", "MY", "MZ"):
             m = self.members[member_name]
             moment = np.array(vector("F"+direction[1], P))
-            m.moments.append((case, x, moment if direction.isupper() else m.axes().T @ moment))
+            m.moments.append((case, x, moment, direction.isupper()))
             self._case(case)
         else:
             self._load(member_name, direction, P, x, case)

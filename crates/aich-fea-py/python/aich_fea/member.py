@@ -1,6 +1,7 @@
 """Local frame transformations and elastic stiffness.
 Cache piecewise load integrals on the first section query.
 """
+import copy
 import math
 
 import numpy as np
@@ -154,7 +155,10 @@ class Member:
 
     @property
     def sub_members(self):
-        return {self.name+chr(i+97): m for i, (_, m) in enumerate(self.parts or [(0., self)])}
+        # A single span is still a separate part: editing it must not change the physical member.
+        single = copy.copy(self)
+        single.data = dict(self.data)
+        return {self.name+chr(i+97): m for i, (_, m) in enumerate(self.parts or [(0., single)])}
 
     def find_member(self, x):
         if not 0 <= x <= self.L():
@@ -182,7 +186,7 @@ class Member:
     def f(self, combo_name="Combo 1"):
         if self.parts:
             raise NotImplementedError("f on a split physical member: use sub_members")
-        return self.end_forces[combo_name].reshape(12, 1)
+        return self.end_forces[combo_name].reshape(12, 1).copy()
 
     def D(self, combo_name="Combo 1"):
         return np.array([[getattr(n, k)[combo_name]] for n in (self.i_node, self.j_node)

@@ -38,3 +38,39 @@ def test_member_matrices(late):
         for method in ("T", "ke", "Ke"):
             np.testing.assert_allclose(getattr(a, method)(), getattr(e, method)(), rtol=1e-9, atol=1e-6)
         np.testing.assert_allclose(a.f("U"), e.f("U"), rtol=1e-8, atol=1e-8)
+
+
+def cantilever(factory):
+    m = factory()
+    m.add_node("A", 0, 0, 0)
+    m.add_node("B", 4, 0, 0)
+    m.add_material("S", 200e6, 77e6, .3, 77.)
+    m.add_section("W", .01, 2e-5, 8e-5, 1e-6)
+    m.add_member("M", "A", "B", "S", "W")
+    m.def_support("A", *[True]*6)
+    return m
+
+
+@pytest.mark.parametrize("direction", ["Mz", "MZ"])
+def test_late_roll_keeps_moment_axes(direction):
+    tips = []
+    for factory in (FEModel3D, Reference):
+        m = cantilever(factory)
+        m.add_member_pt_load("M", direction, 10., 2.)
+        m.members["M"].rotation = 30
+        m.analyze_linear()
+        tips.append([m.nodes["B"].DY["Combo 1"], m.nodes["B"].DZ["Combo 1"]])
+    np.testing.assert_allclose(*tips, rtol=1e-9, atol=1e-12)
+
+
+def test_part_edit_and_force_copy():
+    m = cantilever(FEModel3D)
+    m.add_node_load("B", "FY", -10.)
+    m.analyze_linear()
+    before = m.nodes["B"].DY["Combo 1"]
+    next(iter(m.members["M"].sub_members.values())).rotation = 30
+    v = m.members["M"].f()
+    v *= 1000
+    assert m.members["M"].f()[1, 0] == pytest.approx(10.)
+    m.analyze_linear()
+    assert m.nodes["B"].DY["Combo 1"] == pytest.approx(before)
