@@ -44,6 +44,12 @@ fn state(
             .any(|e| [1, 2, 7, 8].into_iter().any(|i| e.releases[i]));
     let mut previous = vec![0.; if incremental { axial.len() } else { 0 }];
     for iteration in 1..=m.pdelta.max_iterations {
+        // Keep both the tangent and the previous chord forces elastic on opted-out members.
+        for (force, member) in axial.iter_mut().zip(&m.members) {
+            if !member.geometric {
+                *force = 0.;
+            }
+        }
         let tangent = if m.pdelta.chord_only {
             Vec::new()
         } else {

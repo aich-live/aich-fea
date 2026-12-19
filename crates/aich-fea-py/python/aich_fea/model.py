@@ -36,6 +36,7 @@ class _Connection(TypedDict):
 
 
 class Member(_Connection, total=False):
+    geometric: bool
     shear_areas: tuple[float, float]
     tension_only: bool
     compression_only: bool

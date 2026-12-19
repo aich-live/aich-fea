@@ -7,15 +7,27 @@ import pytest
 from aich_fea.compat import FEModel3D
 
 
-def beam():
+def beam(geometric=True):
     model = FEModel3D()
     model.add_node("A", 0., 0., 0.)
     model.add_node("B", 4., 0., 0.)
     model.add_material("E", 100., 40., .25, 1.)
     model.add_section("S", 1., 1., 1., 1.)
-    model.add_member("AB", "A", "B", "E", "S")
+    model.add_member("AB", "A", "B", "E", "S", geometric=geometric)
     model.def_support("A", *([True]*6))
     return model
+
+
+def test_linear_member_in_second_order_analysis():
+    model = beam(geometric=False)
+    model.add_node("C", 2., 0., 0.)
+    model.add_node_load("B", "FX", -2.)
+    model.add_node_load("B", "FY", -1.)
+    model.analyze_linear()
+    moment = model.members["AB"].moment("Mz", 2.)
+    model.analyze_PDelta()
+    assert model.nodes["B"].DY["Combo 1"] == pytest.approx(-4**3 / 300)
+    assert model.members["AB"].moment("Mz", 2.) == pytest.approx(moment)
 
 
 def test_concentrated_couples(capsys):

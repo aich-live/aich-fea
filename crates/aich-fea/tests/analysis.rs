@@ -143,6 +143,19 @@ fn loaded_station_matches_end() {
 }
 
 #[test]
+fn geometric_opt_out_preserves_elastic_response() {
+    let mut m = column();
+    assert!(m.members[0].geometric);
+    let linear = serde_json::to_vec(&solve(&m).unwrap()).unwrap();
+    m.members[0].geometric = false;
+    for chord in [false, true] {
+        m.pdelta.chord_only = chord;
+        let result = pdelta(&m).unwrap();
+        assert_eq!(serde_json::to_vec(&result).unwrap(), linear);
+    }
+}
+
+#[test]
 fn chord_shear_in_cases_and_combinations() {
     let mut m = column();
     m.pdelta.chord_only = true;

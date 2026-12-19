@@ -70,7 +70,7 @@ pub struct Section {
     pub j: f64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Member {
     pub nodes: [usize; 2],
@@ -89,8 +89,35 @@ pub struct Member {
     pub tension_only: bool,
     #[serde(default)]
     pub compression_only: bool,
+    /// Include this member's geometric stiffness in either P-Δ formulation.
+    #[serde(default = "enabled")]
+    pub geometric: bool,
     #[serde(skip)]
     pub inactive: bool,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+impl Default for Member {
+    fn default() -> Self {
+        Self {
+            nodes: [0; 2],
+            material: 0,
+            section: 0,
+            reference: None,
+            roll: 0.,
+            offsets: [0.; 2],
+            releases: [false; 12],
+            axial_spring: None,
+            shear_areas: None,
+            tension_only: false,
+            compression_only: false,
+            geometric: true,
+            inactive: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]

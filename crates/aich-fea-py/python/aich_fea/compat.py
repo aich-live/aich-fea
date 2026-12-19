@@ -101,13 +101,14 @@ class FEModel3D(Editing, Surfaces, Elastic, Generators):
         return self._insert(self.sections, name, Properties(a=A, iy=Iy, iz=Iz, j=J), "S")
 
     def add_member(self, name, i_node, j_node, material_name, section_name, rotation=0.,
-                   tension_only=False, comp_only=False, shear_areas=None):
+                   tension_only=False, comp_only=False, shear_areas=None, geometric=True):
         if i_node not in self.nodes or j_node not in self.nodes:
             unsupported(tension_only=tension_only, comp_only=comp_only)
         ends = [self.nodes[k] for k in (i_node, j_node)]
         member = Member(len(self.members), ends, self.materials[material_name],
                         self.sections[section_name], rotation)
         member.data.update(tension_only=tension_only, compression_only=comp_only, shear_areas=shear_areas)
+        member.data["geometric"] = geometric
         member.refresh()
         member.model = self
         member.name = self._insert(self.members, name, member, "M")

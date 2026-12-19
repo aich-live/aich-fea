@@ -37,6 +37,7 @@ export interface Model {
   sections: (Section | string)[]
   members: {nodes: [number, number], material: number, section: number,
             shear_areas?: [number, number], tension_only?: boolean, compression_only?: boolean,
+            geometric?: boolean,
             axial_spring?: number, reference?: Three, releases?: [...Flags, ...Flags],
             offsets?: [number, number], roll?: number}[]
   shells?: {nodes: [number, number, number, number], material: number, thickness: number,

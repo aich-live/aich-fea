@@ -17,7 +17,7 @@ def distance(a, b):
     return error / max(abs(x) for v in b for x in v)
 
 
-def iterate(frame):
+def iterate(frame, columns_only=False):
     """Apply equal and opposite P times drift / length at each chord's ends."""
     case = frame["cases"][0]
     u = solve(frame)[0]["displacements"]
@@ -27,6 +27,8 @@ def iterate(frame):
             i, j = member["nodes"]
             a, b = (frame["nodes"][n]["xyz"] for n in (i, j))
             axis, = [k for k in range(3) if a[k] != b[k]]
+            if columns_only and axis != 1:
+                continue
             length = b[axis] - a[axis]
             ea = frame["materials"][member["material"]]["e"] * frame["sections"][member["section"]]["a"]
             compression = ea * (u[i][axis] - u[j][axis]) / length
@@ -43,21 +45,55 @@ def iterate(frame):
     raise AssertionError("storey shear iteration did not converge")
 
 
-def compare(levels, scale=1.):
-    frame = building(levels)
-    for _, force in frame["cases"][0]["nodal"]:
-        force[:] = [x * scale for x in force]
+def columns(frame):
+    def select(member):
+        i, j = member["nodes"]
+        if frame["nodes"][i]["xyz"][1] == frame["nodes"][j]["xyz"][1]:
+            return dict(member, geometric=False)
+        return member
+
+    return dict(frame, members=[select(m) for m in frame["members"]])
+
+
+def check(frame, columns_only, levels, scale):
+    model = columns(frame) if columns_only else frame
     start = perf_counter()
-    actual = pdelta(frame, chord_only=True)[0]["displacements"]
+    actual = pdelta(model, chord_only=True)[0]["displacements"]
     middle = perf_counter()
-    expected, calls = iterate(frame)
+    expected, calls = iterate(frame, columns_only)
     end = perf_counter()
     error = distance(actual, expected)
-    print(levels, scale, middle-start, end-middle, calls, error, flush=True)
+    print(levels, scale, columns_only, middle-start, end-middle, calls, error, flush=True)
     assert error < 1e-6
     for a, b in zip(actual[25:], expected[25:]):
         for k in (0, 2):
             assert isclose(a[k], b[k], rel_tol=1e-6)
+    return actual
+
+
+def compare(levels, scale=1.):
+    frame = building(levels)
+    for _, force in frame["cases"][0]["nodal"]:
+        force[:] = [x * scale for x in force]
+    for columns_only in (False, True):
+        check(frame, columns_only, levels, scale)
+
+
+def test_axially_loaded_beams():
+    frame = building(2)
+    # Compress the top floor beams and load one corner vertically.
+    for i, force in frame["cases"][0]["nodal"]:
+        if i >= 50:
+            force[0] += (2 - i % 5) * 100
+        if i == 50:
+            force[1] -= 200
+    selected = columns(frame)
+    linear = solve(frame)[0]
+    assert max(abs(r["ends"][0][0]) for m, r in zip(selected["members"], linear["members"])
+               if m.get("geometric") is False) > 100
+    actual = check(frame, True, 2, 1.)
+    assert distance(actual, pdelta(frame, chord_only=True)[0]["displacements"]) > 1e-6
+    assert distance(pdelta(selected)[0]["displacements"], pdelta(frame)[0]["displacements"]) > 1e-6
 
 
 def test_frames():

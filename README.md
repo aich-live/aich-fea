@@ -28,6 +28,8 @@ Use `aich_fea::pdelta(&model)` for independent geometric iterations per case and
 Set `model.pdelta.tolerance` and `model.pdelta.max_iterations` to control convergence.
 Set `model.pdelta.chord_only = true` or call Python `pdelta(model, chord_only=True)`
 for storey sway without member P-δ. The default includes member P-δ.
+For columns-only P-Δ, set `"geometric":false` on each beam (`geometric=False` in Python).
+Beams still carry axial force and retain their elastic stiffness.
 Use `aich_fea::modal(&model, n)` for the lowest n mass-normalized modes of the unstressed
 structure. The CLI reads n from the optional `modes` field. Use consistent mass and time units.
 

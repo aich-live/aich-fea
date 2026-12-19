@@ -110,6 +110,7 @@ class Member:
         return k
 
     def store(self, name, factors, u, ends, first, reactions):
+        first = first if self.data.get("geometric", True) else None
         ids = self.data["nodes"]
         forces = np.array(ends).flatten()
         correction = np.zeros(2)
@@ -129,6 +130,7 @@ class Member:
 
     def split(self, a, b, x, y):
         p = Member(self.index, [a, b], self.material, self.section, math.degrees(self.data["roll"]))
+        p.data["geometric"] = self.data.get("geometric", True)
         for key in ("shear_areas", "tension_only", "compression_only"):
             p.data[key] = self.data[key]
         for i, node in enumerate([a, b]):

@@ -80,13 +80,19 @@ The default `--analysis linear` and `--analysis pdelta` require cases and share 
 For second-order analysis the optional top-level object
 `"pdelta":{"tolerance":1e-10,"max_iterations":30}` shows the iteration defaults. Both must be positive.
 Set `"chord_only":true` inside `pdelta` to retain only chord geometric stiffness.
-For each clear segment of every frame member, the two local transverse directions each
+For each clear segment of a participating frame member, the two local transverse directions each
 receive a two-node block `(N/L) [[1,-1],[-1,1]]` with tension positive. The solver updates
 N from axial strain. Compression thus adds a destabilizing shear P times relative transverse
 displacement divided by clear length. Intermediate joints define separate chords.
 There are no geometric rotation, axial, torsion or shell terms in this mode. End shears
 include the chord force. Station moments use elastic shears without local P-δ curvature.
 Omitting the option or setting it to false keeps the full formulation.
+
+The member field `geometric` defaults to true. Set it to false to omit geometric stiffness
+on all segments of that member in either P-Δ formulation. Elastic stiffness, axial force
+recovery and linear buckling remain unchanged. For example, leave the columns at their
+defaults and specify beams as `{"nodes":[2,3],"material":0,"section":0,"geometric":false}`.
+Python accepts `geometric=False` in both `Member` and `FEModel3D.add_member`.
 
 The cap counts geometric updates after the initial linear solve. For each case and combination,
 stop when the maximum absolute change in any displacement or rotation is at most the tolerance
