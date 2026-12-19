@@ -19,7 +19,7 @@ pub struct Model {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shells: Vec<Shell>,
     #[serde(default)]
-    pub pdelta: Iteration,
+    pub pdelta: PDelta,
     #[serde(default)]
     pub activation: Iteration,
     #[serde(default)]
@@ -174,6 +174,25 @@ pub(crate) fn singular(i: usize) -> Error {
 }
 pub(crate) fn require(ok: bool, msg: &str) -> Result<(), Error> {
     ok.then_some(()).ok_or_else(|| Error::Invalid(msg.into()))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PDelta {
+    pub tolerance: f64,
+    pub max_iterations: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub chord_only: bool,
+}
+impl Default for PDelta {
+    fn default() -> Self {
+        let iteration = Iteration::default();
+        Self {
+            tolerance: iteration.tolerance,
+            max_iterations: iteration.max_iterations,
+            chord_only: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

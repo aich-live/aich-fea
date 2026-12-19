@@ -112,13 +112,15 @@ pub fn station(
 ) -> Station {
     let [a, b, _, h] = moments(x, loads);
     let [ea, _, ey, ez] = e.rigidity;
+    // Chord shears act at the ends only. Interpolate moments from elastic forces.
+    let bending = if e.chord_only { elastic } else { f };
     let mut forces = [
         -f[0] - a[0],
         -f[1] - a[1],
         -f[2] - a[2],
         -f[3],
-        -f[4] - f[2] * x - b[2],
-        -f[5] + f[1] * x + b[1],
+        -f[4] - bending[2] * x - b[2],
+        -f[5] + bending[1] * x + b[1],
     ];
     let f = elastic;
     let bend = |i: usize, j: usize, s: f64, ei: f64| {
@@ -137,7 +139,7 @@ pub fn station(
         bend(1, 5, 1., ez),
         bend(2, 4, -1., ey),
     ];
-    if e.axial != 0. {
+    if e.axial != 0. && !e.chord_only {
         forces[4] -= e.axial * (deflection[2] - d[2]);
         forces[5] += e.axial * (deflection[1] - d[1]);
     }

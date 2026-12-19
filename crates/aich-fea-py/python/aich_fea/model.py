@@ -127,6 +127,10 @@ class Generator(_Generator, total=False):
     plate: bool
 
 
+class PDelta(Iteration, total=False):
+    chord_only: bool
+
+
 class Model(_Frame, total=False):
     meshes: list[Generator]
     queries: list[dict]
@@ -135,7 +139,7 @@ class Model(_Frame, total=False):
     combinations: list[Combination]
     stations: list[float]
     activation: Iteration
-    pdelta: Iteration
+    pdelta: PDelta
     modes: int
     combination: int
     spectrum: Spectrum

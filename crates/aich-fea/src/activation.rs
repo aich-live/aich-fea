@@ -38,7 +38,11 @@ fn state(
         return Ok(result);
     }
     for iteration in 1..=m.pdelta.max_iterations {
-        let tangent = shell::tangent(m, &result.displacements)?;
+        let tangent = if m.pdelta.chord_only {
+            Vec::new()
+        } else {
+            shell::tangent(m, &result.displacements)?
+        };
         let (es, f) = stressed(m, &axial, &tangent).map_err(|_| Error::Buckling {
             name: name.into(),
             iteration,

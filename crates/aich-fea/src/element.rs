@@ -1,5 +1,7 @@
 // Local stiffness, coordinate transformations and end releases.
 // Save each eliminated equation to recover the member-side displacement.
+mod geometric;
+use geometric::{chord, geometric};
 use crate::{model::*, sparse::Factor};
 use std::array::from_fn;
 
@@ -77,6 +79,7 @@ pub struct Element {
     pub rigidity: [f64; 4],
     arms: [f64; 2],
     axes: Basis,
+    pub chord_only: bool,
     pub axial: f64,
     pub shear: [f64; 2],
     pub phi: [f64; 2],
@@ -111,7 +114,9 @@ impl Element {
         };
         let phi = from_fn(|i| 12. * rigidity[3 - i] * shear[i] / l / l);
         let mut k = stiffness(l, rigidity, phi);
-        if axial != 0. {
+        if axial != 0. && m.pdelta.chord_only {
+            chord(&mut k, l, axial);
+        } else if axial != 0. {
             geometric(&mut k, l, axial, (s.iy + s.iz) / s.a);
         }
         let eliminated = release(&mut k, e)?;
@@ -127,6 +132,7 @@ impl Element {
             rigidity,
             axes,
             axial,
+            chord_only: m.pdelta.chord_only,
             polar: (s.iy + s.iz) / s.a,
             k,
             eliminated,
@@ -206,7 +212,11 @@ impl Element {
     pub fn elastic(&self, d: Vector, mut f: Vector) -> Vector {
         if self.axial != 0. {
             let mut kg = [[0.; 12]; 12];
-            geometric(&mut kg, self.l, self.axial, self.polar);
+            if self.chord_only {
+                chord(&mut kg, self.l, self.axial);
+            } else {
+                geometric(&mut kg, self.l, self.axial, self.polar);
+            }
             for (v, row) in f.iter_mut().zip(kg) {
                 *v -= product(row, d);
             }
@@ -222,32 +232,6 @@ impl Element {
 }
 fn product(a: Vector, b: Vector) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-// Integral of the initial force times the displacement gradient products.
-fn geometric(k: &mut Matrix, l: f64, n: f64, polar: f64) {
-    let scale = n / l;
-    for (i, c) in [(0, 1.), (3, polar)] {
-        for j in [i, i + 6] {
-            k[j][j] += scale * c;
-            k[j][2 * i + 6 - j] -= scale * c;
-        }
-    }
-    for (ids, h) in [([1, 5, 7, 11], l), ([2, 4, 8, 10], -l)] {
-        let b = h / 10.;
-        let c = l * l / 30.;
-        let block = [
-            [1.2, b, -1.2, b],
-            [b, 4. * c, -b, -c],
-            [-1.2, -b, 1.2, -b],
-            [b, -c, -b, 4. * c],
-        ];
-        for (i, row) in ids.into_iter().zip(block) {
-            for (j, v) in ids.into_iter().zip(row) {
-                k[i][j] += scale * v;
-            }
-        }
-    }
 }
 
 fn release(k: &mut Matrix, e: &Member) -> Result<Vec<(usize, Vector)>, Error> {

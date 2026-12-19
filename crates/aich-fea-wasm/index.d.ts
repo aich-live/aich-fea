@@ -47,7 +47,7 @@ export interface Model {
   combinations?: {name: string, factors: [number, number][]}[]
   stations?: number[]
   activation?: {max_iterations?: number, tolerance?: number}
-  pdelta?: {max_iterations: number, tolerance: number}
+  pdelta?: {max_iterations?: number, tolerance?: number, chord_only?: boolean}
   combination?: number
   diaphragms?: {master: number, slaves: number[], normal: number, lump?: boolean}[]
   spectrum?: {table: [number, number][], directions: number[], damping: number}

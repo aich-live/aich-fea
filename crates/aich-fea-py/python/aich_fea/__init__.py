@@ -5,10 +5,10 @@ import json
 
 from ._native import run
 from .model import (Case, Combination, Generator, Iteration, Load, Material, Member, Model, Node,
-                    Section, Shell)
+                    PDelta, Section, Shell)
 
 __all__ = ["Case", "Combination", "Generator", "Iteration", "Load", "Material", "Member", "Model", "Node",
-           "Section", "Shell", "steel", "mesh", "solve", "pdelta", "modal", "spectrum", "buckling"]
+           "PDelta", "Section", "Shell", "steel", "mesh", "solve", "pdelta", "modal", "spectrum", "buckling"]
 
 
 def steel(name: str) -> dict:
@@ -23,7 +23,9 @@ def solve(model: Model | dict) -> list[dict]:
     return _solve(model, "linear")
 
 
-def pdelta(model: Model | dict) -> list[dict]:
+def pdelta(model: Model | dict, *, chord_only: bool | None = None) -> list[dict]:
+    if chord_only is not None:
+        model = dict(model, pdelta=dict(model.get("pdelta", {}), chord_only=chord_only))
     return _solve(model, "pdelta")
 
 
