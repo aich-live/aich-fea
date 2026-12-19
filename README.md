@@ -26,6 +26,8 @@ aich-fea-cli --analysis spectrum < model.json
 
 Use `aich_fea::pdelta(&model)` for independent geometric iterations per case and combination.
 Set `model.pdelta.tolerance` and `model.pdelta.max_iterations` to control convergence.
+Set `model.pdelta.chord_only = true` or call Python `pdelta(model, chord_only=True)`
+for storey sway without member P-δ. The default includes member P-δ.
 Use `aich_fea::modal(&model, n)` for the lowest n mass-normalized modes of the unstressed
 structure. The CLI reads n from the optional `modes` field. Use consistent mass and time units.
 

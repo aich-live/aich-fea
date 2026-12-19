@@ -73,7 +73,9 @@ def test_amplification():
     theta = gravity / (rm * k * h)
     frame = building(1, width=1)
     frame["nodes"][1]["xyz"][1] = h
-    frame["sections"][0]["iz"] = k * h**3 / (3 * frame["materials"][0]["e"])
+    frame["materials"][0].update(e=29000., g=11200.)
+    inertia = k * h**3 / (3 * frame["materials"][0]["e"])
+    frame["sections"][0].update(a=500., iy=inertia, iz=inertia, j=inertia)
     frame["cases"][0]["nodal"] = [[1, [lateral, -gravity/rm, 0., 0., 0., 0.]]]
     frame["pdelta"] = {"chord_only": True}
     result = pdelta(frame)[0]

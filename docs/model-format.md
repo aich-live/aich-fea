@@ -78,7 +78,16 @@ Exact reference zeros require exact agreement.
 
 The default `--analysis linear` and `--analysis pdelta` require cases and share the result schema.
 For second-order analysis the optional top-level object
-`"pdelta":{"tolerance":1e-10,"max_iterations":30}` shows both defaults. Both must be positive.
+`"pdelta":{"tolerance":1e-10,"max_iterations":30}` shows the iteration defaults. Both must be positive.
+Set `"chord_only":true` inside `pdelta` to retain only chord geometric stiffness.
+For each clear segment of every frame member, the two local transverse directions each
+receive a two-node block `(N/L) [[1,-1],[-1,1]]` with tension positive. The solver updates
+N from axial strain. Compression thus adds a destabilizing shear P times relative transverse
+displacement divided by clear length. Intermediate joints define separate chords.
+There are no geometric rotation, axial, torsion or shell terms in this mode. End shears
+include the chord force. Station moments use elastic shears without local P-δ curvature.
+Omitting the option or setting it to false keeps the full formulation.
+
 The cap counts geometric updates after the initial linear solve. For each case and combination,
 stop when the maximum absolute change in any displacement or rotation is at most the tolerance
 times the maximum absolute current component. Use consistent units when choosing the tolerance.

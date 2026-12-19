@@ -1,8 +1,8 @@
 // Local stiffness, coordinate transformations and end releases.
 // Save each eliminated equation to recover the member-side displacement.
 mod geometric;
-use geometric::{chord, geometric};
 use crate::{model::*, sparse::Factor};
+use geometric::{chord, geometric};
 use std::array::from_fn;
 
 pub type Vector = [f64; 12];
