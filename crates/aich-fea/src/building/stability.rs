@@ -72,7 +72,7 @@ pub fn buckling(m: &Model, n: usize) -> Result<Vec<BucklingMode>, Error> {
     let m = &mesh.model;
     let (es, f) = assemble(m, &vec![0.; m.members.len()])?;
     let (name, terms) = combination(m)?;
-    let (state, axial) = analyze(m, &es, &f, name, &terms, &[])?;
+    let (state, axial) = analyze(m, &es, &f, name, &terms, &[], None)?;
     let tangent = shell::tangent(m, &state.displacements)?;
     if tangent.is_empty() && !axial.iter().any(|&x| x < 0.) {
         return Err(Error::NoCompression { name: name.clone() });

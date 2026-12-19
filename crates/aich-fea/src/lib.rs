@@ -156,6 +156,7 @@ fn analyze(
     name: &str,
     terms: &[(usize, f64)],
     tangent: &[shell::Tangent],
+    update: Option<Vec<Six>>,
 ) -> Result<(Solution, Vec<f64>), Error> {
     let mut rhs = vec![[0.; 6]; m.nodes.len()];
     let mut loads: Vec<Vec<Span>> = (0..elements.len()).map(|_| Vec::new()).collect();
@@ -169,17 +170,18 @@ fn analyze(
         scatter(&mut rhs, e, p);
         data.push((p, offsets));
     }
-    let imposed = building::prescribed(m, terms, elements, &mut rhs)?;
-    let mut displacements = factor.solve(&rhs);
-    for (x, v) in displacements
-        .iter_mut()
-        .flatten()
-        .zip(imposed.iter().flatten())
-    {
-        if *v != 0. {
-            *x += v;
+    let displacements = if let Some(u) = update {
+        u
+    } else {
+        let imposed = building::prescribed(m, terms, elements, &mut rhs)?;
+        let mut u = factor.solve(&rhs);
+        for (x, v) in u.iter_mut().flatten().zip(imposed.iter().flatten()) {
+            if *v != 0. {
+                *x += v;
+            }
         }
-    }
+        u
+    };
 
     let (members, axial) = recover(m, elements, &loads, &data, &displacements, &mut balance);
     let shells = shell::recover(m, &displacements, &mut balance, 1.)?;

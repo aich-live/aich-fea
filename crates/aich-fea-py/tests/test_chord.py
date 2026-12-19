@@ -89,5 +89,6 @@ def test_amplification():
 if __name__ == "__main__":
     test_amplification()
     test_frames()
-    for size in (80, 332, 1332):
+    compare(80)
+    for size in (332, 1332):
         compare(size, (20 / size)**3)

@@ -141,3 +141,25 @@ fn loaded_station_matches_end() {
         }
     }
 }
+
+#[test]
+fn chord_shear_in_cases_and_combinations() {
+    let mut m = column();
+    m.pdelta.chord_only = true;
+    for p in [1., -1.] {
+        m.cases[0].nodal[0].1[0] = -p;
+        let solutions = pdelta(&m).unwrap();
+        assert_eq!(solutions.len(), 2);
+        for (s, load) in solutions.iter().zip([1., 2.]) {
+            let sway = load / (3. - p * load);
+            let moment = load + p * load * sway;
+            assert!((s.displacements[1][1] - sway).abs() < 1e-12);
+            assert!((s.displacements[1][0] + p * load / 1e6).abs() < 1e-14);
+            assert!((s.reactions[0][1] + load).abs() < 1e-12);
+            assert!((s.reactions[0][5] + moment).abs() < 1e-12);
+            let stations = &s.members[0].stations;
+            assert!((stations[1].forces[5] - moment / 2.).abs() < 1e-12);
+            assert!((stations[2].deflection[1] - sway).abs() < 1e-12);
+        }
+    }
+}

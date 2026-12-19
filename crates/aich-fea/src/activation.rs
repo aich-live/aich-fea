@@ -32,11 +32,17 @@ fn state(
     terms: &[(usize, f64)],
     second: bool,
 ) -> Result<Solution, Error> {
-    let (mut result, mut axial) = analyze(m, &system.0, &system.1, name, terms, &[])?;
+    let (mut result, mut axial) = analyze(m, &system.0, &system.1, name, terms, &[], None)?;
 
     if !second {
         return Ok(result);
     }
+    let incremental = m.pdelta.chord_only
+        && !m
+            .members
+            .iter()
+            .any(|e| [1, 2, 7, 8].into_iter().any(|i| e.releases[i]));
+    let mut previous = vec![0.; if incremental { axial.len() } else { 0 }];
     for iteration in 1..=m.pdelta.max_iterations {
         let tangent = if m.pdelta.chord_only {
             Vec::new()
@@ -47,11 +53,14 @@ fn state(
             name: name.into(),
             iteration,
         })?;
-        let (next, forces) = analyze(m, &es, &f, name, terms, &tangent)?;
+        let update =
+            incremental.then(|| chord_increment(&es, &f, &previous, &result.displacements));
+        let (next, forces) = analyze(m, &es, &f, name, terms, &tangent, update)?;
         if converged(m, &result, &next) {
             return Ok(next);
         }
         result = next;
+        previous = axial;
         axial = forces;
     }
     Err(Error::NonConvergence {
@@ -138,4 +147,25 @@ fn update(m: &Model, current: &mut Model, es: &[Element], r: &Solution) -> Resul
         }
     }
     Ok(changed)
+}
+
+// Solve (K + G_new) du = (G_old - G_new) u. This avoids subtracting two
+// full solutions on slender frames. Released transverse DOFs instead need
+// the full solve because their load condensation changes with axial force.
+fn chord_increment(es: &[Element], f: &Factor, previous: &[f64], u: &[Six]) -> Vec<Six> {
+    let mut rhs = vec![[0.; 6]; u.len()];
+    for (e, old) in es.iter().zip(previous) {
+        let d = e.coordinates(u);
+        let mut force = [0.; 12];
+        for i in [1, 2] {
+            force[i] = (old - e.axial) * (d[i] - d[i + 6]) / e.l;
+            force[i + 6] = -force[i];
+        }
+        scatter(&mut rhs, e, force);
+    }
+    let mut next = f.solve(&rhs);
+    for (v, x) in next.iter_mut().flatten().zip(u.iter().flatten()) {
+        *v += x;
+    }
+    next
 }
