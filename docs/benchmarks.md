@@ -180,3 +180,34 @@ observations. The three displacement comparisons retained the relative errors ab
 In the separate paired run of `tools/parity/surfaces.py`, the 12 × 12 slab on columns took
 0.00442 s to solve versus 0.11231 s with the reference, with 5.745% displacement difference.
 The 100 × 100 plate took 0.62221 s versus 47.62201 s, with 0.756% displacement difference.
+
+## Chord-only sway
+
+The single-storey check uses Example 1 (LRFD) in AISC,
+*Design for Stability using the 2010 AISC Specification*, p. 42, slides 83–84.
+An equivalent cantilever has stiffness 195 kip / 0.703 in and height 162 in.
+Apply 5,250 kip divided by the example's 0.85 factor as equivalent gravity.
+With θ = 5,250 × 0.703 / (0.85 × 195 × 162), B2 = 1/(1−θ) = 1.159354.
+The expected sway is 0.815026 in. This uses the unrounded story stiffness.
+
+Run `RAYON_NUM_THREADS=1 python crates/aich-fea-py/tests/test_chord.py` with the
+release extension installed. Both intervals include Python conversion and result
+recovery, excluding model generation. The independent iteration starts with a linear
+solve and updates equal and opposite transverse forces from the previous solution's
+axial shortening and relative translations. Stop at a relative change below 1e−9.
+Error is the maximum component difference divided by the maximum absolute reference
+component. The test also checks both horizontal translations at every elevated node.
+
+| Storeys | Load multiplier | Chord (s) | Iterative (s) | Linear solves | Relative error |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 0.02049 | 0.03894 | 4 | 2.91e−13 |
+| 5 | 1 | 0.07382 | 0.16628 | 5 | 1.91e−12 |
+| 20 | 1 | 0.22223 | 0.51008 | 7 | 4.73e−12 |
+| 80 | 1 | 1.44133 | 6.47858 | 17 | 3.89e−10 |
+| 332 | 2.18613e−4 | 3.52980 | 7.06633 | 5 | 5.54e−11 |
+| 1,332 | 3.38515e−6 | 15.59652 | 29.42855 | 5 | 9.96e−9 |
+
+One wall-clock observation per method on a shared Linux host. At the original loads,
+the 332- and 1,332-storey linear scaling grids report buckling on the first geometric
+update. For timing these two grids, multiply all nodal loads by (20/storeys)³ in both
+methods, preserving the geometry, stiffness and ratio of lateral to vertical loads.
