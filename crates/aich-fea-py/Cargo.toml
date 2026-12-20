@@ -3,6 +3,8 @@
 [package]
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 version.workspace = true
 name = "aich-fea-py"
 

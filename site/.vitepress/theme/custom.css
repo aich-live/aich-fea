@@ -1,0 +1,55 @@
+/* Shared engineering documentation theme.
+   Use the default theme's adaptive surfaces and text palette. */
+:root {
+  --vp-c-brand-1: #00675f;
+  --vp-c-brand-2: #05786f;
+  --vp-c-brand-3: #00675f;
+  --vp-c-brand-soft: #00857914;
+  --vp-code-font-size: 0.9em;
+}
+
+.dark {
+  --vp-c-brand-1: #70dfce;
+  --vp-c-brand-2: #91ebdc;
+  --vp-c-brand-3: #08756b;
+  --vp-c-brand-soft: #70dfce1a;
+}
+
+.vp-doc {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.vp-doc h1,
+.vp-doc h2 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.vp-doc table {
+  font-size: 0.925rem;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.vp-doc th {
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc :is(td, th) {
+  vertical-align: top;
+  padding: 0.55rem 0.85rem;
+  min-width: 7rem;
+  overflow-wrap: normal;
+}
+
+.vp-doc div[class*="language-"] {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+}
+
+.vp-doc div[class*="language-"] pre {
+  line-height: 1.65;
+  tab-size: 2;
+}

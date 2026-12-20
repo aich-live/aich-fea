@@ -1,0 +1,5 @@
+{
+  "name": "aich-live-fea-site",
+  "assets": { "directory": "./.vitepress/dist" },
+  "routes": [{ "pattern": "fea.aich.live", "custom_domain": true }]
+}

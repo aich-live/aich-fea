@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aich-fea"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "libm",
  "rayon",
@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "aich-fea-cli"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "aich-fea",
  "serde_json",
@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "aich-fea-py"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "aich-fea",
  "pyo3",
@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "aich-fea-wasm"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "aich-fea",
  "serde_json",

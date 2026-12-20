@@ -1,0 +1,27 @@
+{
+  "name": "aich-fea",
+  "version": "0.6.1",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": "./crates/aich-fea-wasm/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm --prefix crates/aich-fea-wasm run build && node test/site-assets.mjs",
+    "test": "npm --prefix crates/aich-fea-wasm test && node --test test/examples.mjs test/portal.mjs",
+    "site:dev": "npm run build && vitepress dev site",
+    "site:build": "npm run build && vitepress build site"
+  },
+  "description": "Finite element analysis of frames and shells in Rust, Python and WebAssembly.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aich-live/aich-fea.git"
+  },
+  "homepage": "https://fea.aich.live",
+  "private": true,
+  "devDependencies": {
+    "vitepress": "1.6.4",
+    "vue": "3.5.22"
+  }
+}

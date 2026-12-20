@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-20)
+
+- Align npm and Python versions and include the reference and licenses in npm packages.
+- Add tested examples and an interactive portal frame. Solver behavior is unchanged.
+
 ## 0.6.0 (2026-12-20)
 
 - Python packaging change. The dictionary interface now installs without NumPy.

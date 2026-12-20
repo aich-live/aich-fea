@@ -1,13 +1,35 @@
 {
   "name": "aich-fea",
-  "version": "0.5.0",
+  "version": "0.6.1",
   "license": "MIT OR Apache-2.0",
   "type": "module",
-  "exports": {".": {"types": "./index.d.ts", "default": "./index.js"}},
-  "files": ["index.js", "index.d.ts", "pkg/frame.js", "pkg/frame_bg.wasm"],
-  "engines": {"node": ">=22"},
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "pkg/frame.js",
+    "pkg/frame_bg.wasm",
+    "README.md",
+    "LICENSE-*",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "cargo build --release --target wasm32-unknown-unknown -p aich-fea-wasm && node build.js",
-    "test": "node --test test.js"
-  }
+    "test": "node --test test.js",
+    "prepack": "node prepare-package.js"
+  },
+  "description": "Finite element analysis of frames and shells in Rust, Python and WebAssembly.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aich-live/aich-fea.git"
+  },
+  "homepage": "https://fea.aich.live"
 }
