@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (2026-12-20)
+
+- Python packaging change. The dictionary interface now installs without NumPy.
+  Install `aich-fea[numpy]` for the PyNite-compatible API and other NumPy-backed adapters.
+  Solver behavior is unchanged.
+
 ## 0.5.0 (2026-12-19)
 
 - Set `geometric` to false on a frame member to keep it elastic in full and chord-only

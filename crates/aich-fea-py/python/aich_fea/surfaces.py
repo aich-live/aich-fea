@@ -4,7 +4,7 @@ Samples follow the centre and then the four input nodes.
 from itertools import count
 from math import ceil, dist, isfinite
 
-import numpy as np
+from ._numpy import np
 
 
 class Surface:

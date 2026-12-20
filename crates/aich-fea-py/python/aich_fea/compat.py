@@ -3,7 +3,7 @@ Use consistent force and length units, with member rotation in degrees.
 """
 from bisect import bisect_left, bisect_right
 
-import numpy as np
+from ._numpy import np
 
 from .editing import Combo, Editing, Node, Properties
 from .elastic import Elastic

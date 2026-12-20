@@ -79,6 +79,8 @@ fn main() {
 
 Install with `python -m pip install aich-fea` or build from this checkout with
 `python -m pip install ./crates/aich-fea-py`. The stable ABI extension accepts dictionaries.
+The dictionary functions `solve`, `pdelta`, `modal`, `spectrum`, `buckling`, `steel` and `mesh`
+work without NumPy as of 0.6.0.
 Typed constructors include Model, Node, Material, Section, Member, Case, Load and Combination.
 
 ```python
@@ -93,6 +95,10 @@ print(modal(model, 2)[0]["frequency"])
 ```
 
 ### PyNite-compatible API
+
+Install the NumPy-backed adapters with `python -m pip install 'aich-fea[numpy]'`
+(or `python -m pip install './crates/aich-fea-py[numpy]'` from this checkout).
+This extra includes NumPy 1.23 or newer.
 
 Replace `from Pynite import FEModel3D` in [the timed example](examples/cantilever.py)
 with the import below. The facade runs without PyNite.

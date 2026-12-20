@@ -53,7 +53,7 @@ class Elastic:
 
     def _moments(self, data):
         from types import SimpleNamespace
-        import numpy as np
+        from ._numpy import np
 
         for m in self.members.values():
             if not m.moments:
@@ -143,7 +143,7 @@ class Elastic:
         if issue["node"] < len(names):
             label = issue["dof"].upper().replace("U", "D")
             print(f"Instability detected at node {names[issue['node']]} for {label}")
-        import numpy as np
+        from ._numpy import np
         diagonal = np.array([n.springs for n in self.nodes.values()], dtype=float)
         for m in self.members.values():
             diagonal[m.data["nodes"]] += m.Ke().diagonal().reshape(2, 6)
@@ -155,7 +155,7 @@ class Elastic:
                     print(f"Instability detected at node {n.name} for {label}")
 
     def _report(self, name, data, reactions):
-        import numpy as np
+        from ._numpy import np
         c = next(c for c in data["cases"] if c["name"] == name)
         points = np.array([n["xyz"] for n in data["nodes"]])
         applied = np.zeros(6)
@@ -190,12 +190,12 @@ class Elastic:
         print("Applied", applied, "Reactions", total)
 
     def D(self, combo_name="Combo 1"):
-        import numpy as np
+        from ._numpy import np
         return np.array([[getattr(n, key)[combo_name]] for n in self.nodes.values()
                          for key in "DX DY DZ RX RY RZ".split()])
 
     def Ke(self, combo_name="Combo 1", log=False, check_stability=True, sparse=True):
-        import numpy as np
+        from ._numpy import np
         if self._surfaces:
             raise NotImplementedError("surface matrix export")
         k = np.diag(np.array([n.springs for n in self.nodes.values()], dtype=float).flatten())

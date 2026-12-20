@@ -1,7 +1,7 @@
 """Integrate local load polynomials between consecutive discontinuities.
 Store both sides of jumps for extrema and use the right limit inside a span.
 """
-import numpy as np
+from ._numpy import np
 
 
 class Segment:

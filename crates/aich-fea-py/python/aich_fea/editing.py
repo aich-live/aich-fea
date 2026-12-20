@@ -4,7 +4,7 @@ References to surviving nodes and elements keep their identity.
 from math import dist
 from types import SimpleNamespace
 
-import numpy as np
+from ._numpy import np
 
 DOF = "DX DY DZ RX RY RZ".split()
 

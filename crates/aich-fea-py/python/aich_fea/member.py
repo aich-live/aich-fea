@@ -4,7 +4,7 @@ Cache piecewise load integrals on the first section query.
 import copy
 import math
 
-import numpy as np
+from ._numpy import np
 
 from .sections import Diagram, geometric
 

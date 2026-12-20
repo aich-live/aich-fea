@@ -45,7 +45,12 @@ jobs:
           args: --locked --release -m crates/aich-fea-py/Cargo.toml --out dist
           manylinux: auto
       - shell: bash
-        run: python -m pip install dist/*abi3*.whl PyNiteFEA==3.2.0 pytest
+        run: |
+          wheel=(dist/*abi3*.whl)
+          python -m pip install "${wheel[0]}"
+          python -m pip check
+          python crates/aich-fea-py/tests/base_install.py
+          python -m pip install "${wheel[0]}[numpy]" PyNiteFEA==3.2.0 pytest
       - run: python -m pytest -qs crates/aich-fea-py/tests
       - uses: actions/upload-artifact@v4
         with:
