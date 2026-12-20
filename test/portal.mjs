@@ -11,6 +11,8 @@ test('portal frame balances the roof load', () => {
   assert.ok(frame.displacements[1][0] > 0)
   assert.equal(frame.displacements[1][0], -reverse.displacements[1][0])
   assert.equal(frame.members.length, 3)
-  const shear = frame.members[0].ends[0][1] + frame.members[2].ends[0][1]
-  assert.ok(Math.abs(Math.abs(shear) - 10000) < 1e-6)
+  for (const [result, load] of [[frame, 10000], [reverse, -10000]]) {
+    const shear = result.members[0].ends[0][1] + result.members[2].ends[0][1]
+    assert.ok(Math.abs(shear - load) < 1e-6, `Expected ${load} N, got ${shear} N`)
+  }
 })

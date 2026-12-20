@@ -9,7 +9,11 @@ export function portal(solve, load) {
     ],
     materials: [{ e: 200000, g: 80000, nu: 0.25, density: 0 }],
     sections: [{ a: 4000, iy: 1e7, iz: 2e7, j: 1e5 }],
-    members: [[0, 1], [1, 2], [3, 2]].map(nodes => ({ nodes, material: 0, section: 0 })),
+    members: [
+      { nodes: [0, 1], material: 0, section: 0, reference: [-1, 0, 0] },
+      { nodes: [1, 2], material: 0, section: 0, reference: [0, 1, 0] },
+      { nodes: [3, 2], material: 0, section: 0, reference: [-1, 0, 0] },
+    ],
     cases: [{ name: 'Sway', nodal: [[1, [load * 1000, 0, 0, 0, 0, 0]]] }],
   })
   return result
