@@ -27,19 +27,19 @@ For the 96-member frame, “Both” includes a gravity and wind solve followed b
 
 | Analysis | Median (ms) | Median runs/s |
 | --- | ---: | ---: |
-| Linear | @@LINEAR_MS@@ | @@LINEAR_RATE@@ |
-| Three modes | @@MODAL_MS@@ | @@MODAL_RATE@@ |
-| Both | @@BOTH_MS@@ | @@BOTH_RATE@@ |
+| Linear | 2.43 | 411 |
+| Three modes | 5.69 | 176 |
+| Both | 8.16 | 123 |
 
-@@MACHINE@@, @@RUNTIME@@. Serial WebAssembly, @@PAIRS@@ pairs after one warm-up pair.
+Intel Xeon Platinum 8255C at 2.50 GHz (Linux x64), Node.js v22.23.3. Serial WebAssembly, 6,022 pairs after one warm-up pair.
 Times include input and output conversion and exclude model construction, startup and drawing.
 
 | Check | Reference | WebAssembly |
 | --- | ---: | ---: |
-| Cantilever tip (mm) | −0.6667 | @@TIP_MM@@ |
-| Tie extension (mm) | 0.150 | @@TIE_MM@@ |
-| IPE200 stress (MPa) | 35.11 | @@STRESS_MPA@@ |
-| AISC Example 1 sway (in) | 0.815026 | @@SWAY_IN@@ |
+| Cantilever tip (mm) | −0.6667 | −0.6667 |
+| Tie extension (mm) | 0.150 | 0.150 |
+| IPE200 stress (MPa) | 35.11 | 35.11 |
+| AISC Example 1 sway (in) | 0.815026 | 0.815026 |
 
 The first three checks use the cantilever, tie and section examples. The
 [stability example](https://github.com/aich-live/aich-fea/blob/main/docs/benchmarks.md#chord-only-sway)
