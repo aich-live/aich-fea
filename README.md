@@ -6,14 +6,45 @@ Compute displacements, reactions, member forces and vibration modes of spatial f
 [![PyPI](https://img.shields.io/pypi/v/aich-fea)](https://pypi.org/project/aich-fea/)
 [![npm](https://img.shields.io/npm/v/aich-fea)](https://www.npmjs.com/package/aich-fea)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](https://fea.aich.live/api#sources)
+[Explore a two-storey frame](https://fea.aich.live/)
 
-## What it does
+## Why use it
 
-- Assemble spatial frames by direct stiffness with Euler–Bernoulli bending and Saint-Venant torsion.
-- Solve linear and second-order load combinations with releases, springs and directional restraints.
-- Generate surface meshes and recover plate and shell resultants.
-- Compute normal modes, elastic buckling factors and response spectra with SRSS or CQC combination.
-- Use any consistent force, length and time system. Examples use N, mm, s and radians.
+<!-- #region why -->
+- Check equilibrium with support reactions, member end actions, span forces and the global residual.
+- Compare linear and second-order sway on the same frame with releases and springs.
+- Combine floor and member mass to recover frequencies, mode shapes and effective mass by direction.
+- Generate surface meshes and recover plate and shell resultants alongside frame actions.
+- Use the same model schema with the Rust solver in Python, Node.js and the browser.
+
+Check member capacity and code compliance separately.
+<!-- #endregion why -->
+
+## Performance
+
+<!-- #region performance -->
+For the 96-member frame, “Both” includes a gravity and wind solve followed by the first three modes.
+
+| Analysis | Median (ms) | Median runs/s |
+| --- | ---: | ---: |
+| Linear | @@LINEAR_MS@@ | @@LINEAR_RATE@@ |
+| Three modes | @@MODAL_MS@@ | @@MODAL_RATE@@ |
+| Both | @@BOTH_MS@@ | @@BOTH_RATE@@ |
+
+@@MACHINE@@, @@RUNTIME@@. Serial WebAssembly, @@PAIRS@@ pairs after one warm-up pair.
+Times include input and output conversion and exclude model construction, startup and drawing.
+
+| Check | Reference | WebAssembly |
+| --- | ---: | ---: |
+| Cantilever tip (mm) | −0.6667 | @@TIP_MM@@ |
+| Tie extension (mm) | 0.150 | @@TIE_MM@@ |
+| IPE200 stress (MPa) | 35.11 | @@STRESS_MPA@@ |
+| AISC Example 1 sway (in) | 0.815026 | @@SWAY_IN@@ |
+
+The first three checks use the cantilever, tie and section examples. The
+[stability example](https://github.com/aich-live/aich-fea/blob/main/docs/benchmarks.md#chord-only-sway)
+compares chord-only sway with the displacement from the amplified first-order solution.
+<!-- #endregion performance -->
 
 ## Install
 
