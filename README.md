@@ -4,7 +4,6 @@ Compute displacements, reactions, member forces and vibration modes of spatial f
 
 [![CI](https://github.com/aich-live/aich-fea/actions/workflows/ci.yml/badge.svg)](https://github.com/aich-live/aich-fea/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/aich-fea)](https://pypi.org/project/aich-fea/)
-[![npm](https://img.shields.io/npm/v/aich-fea)](https://www.npmjs.com/package/aich-fea)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](https://fea.aich.live/api#sources)
 
 [![Two-storey steel frame deformed by wind and coloured by axial force](https://raw.githubusercontent.com/aich-live/aich-fea/main/docs/demo.webp)](https://fea.aich.live)
@@ -58,7 +57,17 @@ compares chord-only sway with the displacement from the amplified first-order so
 | --- | --- |
 | Python 3.10+ on Linux, macOS or Windows | `python -m pip install aich-fea` |
 | Python with NumPy adapters | `python -m pip install "aich-fea[numpy]"` |
-| Node.js 22+ or a browser with ES modules and WebAssembly | `npm install aich-fea` |
+| Node.js 22+ or a browser with ES modules and WebAssembly | Build the package as below |
+
+The JavaScript package is not on npm yet. With stable Rust, the `wasm32-unknown-unknown` target and
+`cargo install wasm-bindgen-cli --version 0.2.105 --locked`:
+
+```sh
+git clone https://github.com/aich-live/aich-fea && cd aich-fea
+npm ci && npm run build && npm pack
+```
+
+Then run `npm install <path>/aich-fea-<version>.tgz` in your project.
 
 Serve the browser module with its adjacent `pkg/` directory. Use MIME type `application/wasm`.
 <!-- #endregion install -->

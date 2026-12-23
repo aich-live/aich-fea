@@ -17,7 +17,7 @@ export default defineConfig({
       { text: "Examples", link: "/examples" },
       { text: "Validation", link: "/validation" },
       { text: "GitHub", link: github },
-      { text: "npm", link: `https://www.npmjs.com/package/${pkg.name}` },
+      { text: "PyPI", link: `https://pypi.org/project/${pkg.name}/` },
     ],
     footer: { message: pkg.license },
   },
