@@ -8,7 +8,7 @@ import test from "node:test";
 const readme = readFileSync("README.md", "utf8").replaceAll("\r\n", "\n");
 const pairs = [...readme.matchAll(/^```js\n([\s\S]*?)^```\n\n```text\n([\s\S]*?)^```$/gm)];
 assert.equal(pairs.length, 2);
-assert.equal(readme.match(/^```\w+/gm).length, pairs.length * 2 + 2);
+assert.equal(readme.match(/^```(?!sh$)\w+/gm).length, pairs.length * 2 + 2);
 for (const [index, [, code, expected]] of pairs.entries()) {
   test(`README example ${index + 1}`, () => {
     const output = execFileSync(process.execPath, ["--input-type=module", "--eval", code], {
