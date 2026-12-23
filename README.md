@@ -6,7 +6,12 @@ Compute displacements, reactions, member forces and vibration modes of spatial f
 [![PyPI](https://img.shields.io/pypi/v/aich-fea)](https://pypi.org/project/aich-fea/)
 [![npm](https://img.shields.io/npm/v/aich-fea)](https://www.npmjs.com/package/aich-fea)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](https://fea.aich.live/api#sources)
-[Explore a two-storey frame](https://fea.aich.live/)
+
+[![Two-storey steel frame deformed by wind and coloured by axial force](https://raw.githubusercontent.com/aich-live/aich-fea/main/docs/demo.webp)](https://fea.aich.live)
+
+**[Live demo](https://fea.aich.live)** · [Guide](https://fea.aich.live/guide) · [Examples](https://fea.aich.live/examples) · [API](https://fea.aich.live/api) · [Validation](https://fea.aich.live/validation)
+
+**Speed:** a 96-member frame solved in 2.4 ms, with three vibration modes in 8.2 ms. [Conditions and more figures](#performance)
 
 ## Why use it
 
