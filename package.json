@@ -23,7 +23,12 @@
   "private": true,
   "devDependencies": {
     "vitepress": "1.6.4",
-    "vue": "3.5.22"
+    "vue": "3.5.42"
+  },
+  "overrides": {
+    "vitepress": {
+      "vite": "6.4.6"
+    }
   },
   "files": [
     "crates/aich-fea-wasm/index.js",
