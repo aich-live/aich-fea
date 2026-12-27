@@ -16,3 +16,20 @@ test('portal frame balances the roof load', () => {
     assert.ok(Math.abs(shear - load) < 1e-6, `Expected ${load} N, got ${shear} N`)
   }
 })
+
+test('portal sway is zero without load and proportional to a fractional load', () => {
+  const free = portal(solve, 0)
+  const full = portal(solve, 10)
+  const part = portal(solve, 2.5)
+  for (const node of [1, 2]) {
+    assert.equal(Math.abs(free.displacements[node][0]), 0)
+    assert.ok(full.displacements[node][0] > 0)
+    assert.ok(Math.abs(4 * part.displacements[node][0] - full.displacements[node][0]) < 1e-9)
+  }
+  for (const column of [0, 2]) {
+    assert.equal(Math.abs(free.members[column].ends[0][1]), 0)
+    const shear = part.members[column].ends[0][1]
+    assert.ok(shear > 0)
+    assert.ok(Math.abs(4 * shear - full.members[column].ends[0][1]) < 1e-6)
+  }
+})
